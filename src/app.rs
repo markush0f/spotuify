@@ -1,0 +1,727 @@
+use std::collections::HashMap;
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::style::Color;
+
+pub const SPOTIFY_GREEN: Color = Color::Rgb(29, 185, 84);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Focus {
+    Sidebar,
+    Tracks,
+    Search,
+}
+
+#[derive(Clone, Debug)]
+pub struct Track {
+    pub id: usize,
+    pub spotify_id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub year: String,
+    pub duration_secs: u64,
+    pub liked: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Playlist {
+    pub spotify_id: String,
+    pub icon: String,
+    pub name: String,
+    pub description: String,
+    pub owner: String,
+    pub accent: Color,
+    pub is_liked_collection: bool,
+    pub total_tracks: usize,
+    pub tracks_loaded: bool,
+    pub track_ids: Vec<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AppAction {
+    LoadPlaylist {
+        playlist_idx: usize,
+        spotify_id: String,
+        is_liked: bool,
+    },
+    PlayTrack {
+        spotify_id: String,
+    },
+    Pause,
+    Resume,
+    SeekMs(u32),
+    SetVolume {
+        volume: u8,
+        muted: bool,
+    },
+    SetLike {
+        spotify_id: String,
+        liked: bool,
+    },
+    SearchGlobal(String),
+}
+
+pub struct App {
+    pub demo_mode: bool,
+    pub username: String,
+    pub status_message: Option<String>,
+    pub focus: Focus,
+    pub playlists: Vec<Playlist>,
+    pub tracks: Vec<Track>,
+    track_index_by_spotify_id: HashMap<String, usize>,
+    pub selected_playlist: usize,
+    pub active_playlist: usize,
+    pub selected_track_row: usize,
+    pub playing_track_id: Option<usize>,
+    pub playing_playlist: usize,
+    pub is_playing: bool,
+    pub elapsed_secs: f64,
+    pub shuffle: bool,
+    pub repeat: bool,
+    pub volume: u8,
+    pub muted: bool,
+    pub search_query: String,
+    pub search_results_ids: Option<Vec<usize>>,
+    pub should_quit: bool,
+    pending_actions: Vec<AppAction>,
+}
+
+impl App {
+    pub fn new_live() -> Self {
+        Self {
+            demo_mode: false,
+            username: "Spotify".to_string(),
+            status_message: Some("Cargando tu biblioteca de Spotify...".to_string()),
+            focus: Focus::Tracks,
+            playlists: vec![],
+            tracks: vec![],
+            track_index_by_spotify_id: HashMap::new(),
+            selected_playlist: 0,
+            active_playlist: 0,
+            selected_track_row: 0,
+            playing_track_id: None,
+            playing_playlist: 0,
+            is_playing: false,
+            elapsed_secs: 0.0,
+            shuffle: false,
+            repeat: false,
+            volume: 75,
+            muted: false,
+            search_query: String::new(),
+            search_results_ids: None,
+            should_quit: false,
+            pending_actions: vec![],
+        }
+    }
+
+    pub fn demo() -> Self {
+        let mut app = Self {
+            demo_mode: true,
+            username: "Markus (Demo)".to_string(),
+            status_message: Some("Modo demo offline".to_string()),
+            focus: Focus::Tracks,
+            playlists: vec![],
+            tracks: vec![],
+            track_index_by_spotify_id: HashMap::new(),
+            selected_playlist: 1,
+            active_playlist: 1,
+            selected_track_row: 0,
+            playing_track_id: Some(0),
+            playing_playlist: 1,
+            is_playing: true,
+            elapsed_secs: 84.0,
+            shuffle: true,
+            repeat: false,
+            volume: 70,
+            muted: false,
+            search_query: String::new(),
+            search_results_ids: None,
+            should_quit: false,
+            pending_actions: vec![],
+        };
+
+        let demo_tracks = vec![
+            ("demo0", "Blinding Lights", "The Weeknd", "After Hours", "2020", 200, true),
+            ("demo1", "As It Was", "Harry Styles", "Harry's House", "2022", 167, true),
+            ("demo2", "Levitating", "Dua Lipa", "Future Nostalgia", "2020", 203, false),
+            ("demo3", "Starboy", "The Weeknd, Daft Punk", "Starboy", "2016", 230, true),
+            ("demo4", "Heat Waves", "Glass Animals", "Dreamland", "2020", 238, false),
+            ("demo5", "Instant Crush", "Daft Punk, Julian Casablancas", "Random Access Memories", "2013", 337, true),
+            ("demo6", "Save Your Tears", "The Weeknd", "After Hours", "2020", 215, false),
+            ("demo7", "Midnight City", "M83", "Hurry Up, We're Dreaming", "2011", 243, true),
+            ("demo8", "Do I Wanna Know?", "Arctic Monkeys", "AM", "2013", 272, true),
+            ("demo9", "Nightcall", "Kavinsky", "OutRun", "2010", 258, false),
+            ("demo10", "Resonance", "HOME", "Odyssey", "2014", 212, true),
+            ("demo11", "Dreams", "Fleetwood Mac", "Rumours", "1977", 257, false),
+        ];
+
+        for (sid, title, artist, album, year, duration_secs, liked) in demo_tracks {
+            app.upsert_track(Track {
+                id: 0,
+                spotify_id: sid.to_string(),
+                title: title.to_string(),
+                artist: artist.to_string(),
+                album: album.to_string(),
+                year: year.to_string(),
+                duration_secs,
+                liked,
+            });
+        }
+
+        app.playlists = vec![
+            Playlist {
+                spotify_id: "liked".to_string(),
+                icon: "♥".to_string(),
+                name: "Canciones que te gustan".to_string(),
+                description: "Tus pistas marcadas con Me gusta".to_string(),
+                owner: "Markus".to_string(),
+                accent: Color::Rgb(118, 92, 232),
+                is_liked_collection: true,
+                total_tracks: 7,
+                tracks_loaded: true,
+                track_ids: vec![],
+            },
+            Playlist {
+                spotify_id: "daily1".to_string(),
+                icon: "♫".to_string(),
+                name: "Daily Mix 1".to_string(),
+                description: "The Weeknd, Harry Styles, Dua Lipa, Daft Punk y más".to_string(),
+                owner: "Spotify".to_string(),
+                accent: SPOTIFY_GREEN,
+                is_liked_collection: false,
+                total_tracks: 8,
+                tracks_loaded: true,
+                track_ids: vec![0, 1, 2, 3, 4, 5, 6, 7],
+            },
+            Playlist {
+                spotify_id: "coding".to_string(),
+                icon: "♫".to_string(),
+                name: "Coding Focus".to_string(),
+                description: "Synthwave, electrónica y ritmo constante para programar".to_string(),
+                owner: "Markus".to_string(),
+                accent: Color::Rgb(78, 168, 222),
+                is_liked_collection: false,
+                total_tracks: 5,
+                tracks_loaded: true,
+                track_ids: vec![5, 7, 9, 10, 0],
+            },
+            Playlist {
+                spotify_id: "discover".to_string(),
+                icon: "♫".to_string(),
+                name: "Discover Weekly".to_string(),
+                description: "Tu selección semanal de nueva música y joyas ocultas".to_string(),
+                owner: "Spotify".to_string(),
+                accent: Color::Rgb(224, 122, 95),
+                is_liked_collection: false,
+                total_tracks: 5,
+                tracks_loaded: true,
+                track_ids: vec![4, 8, 9, 10, 11],
+            },
+            Playlist {
+                spotify_id: "rock".to_string(),
+                icon: "♫".to_string(),
+                name: "Rock Classics".to_string(),
+                description: "Himnos atemporales de guitarras y clásicos modernos".to_string(),
+                owner: "Spotify".to_string(),
+                accent: Color::Rgb(231, 111, 81),
+                is_liked_collection: false,
+                total_tracks: 4,
+                tracks_loaded: true,
+                track_ids: vec![8, 11, 5, 7],
+            },
+            Playlist {
+                spotify_id: "night".to_string(),
+                icon: "♫".to_string(),
+                name: "Night Drive".to_string(),
+                description: "Luces de neón y carretera nocturna".to_string(),
+                owner: "Markus".to_string(),
+                accent: Color::Rgb(155, 93, 229),
+                is_liked_collection: false,
+                total_tracks: 6,
+                tracks_loaded: true,
+                track_ids: vec![0, 3, 6, 7, 9, 10],
+            },
+        ];
+
+        app
+    }
+
+    pub fn take_actions(&mut self) -> Vec<AppAction> {
+        std::mem::take(&mut self.pending_actions)
+    }
+
+    fn upsert_track(&mut self, mut track: Track) -> usize {
+        if let Some(&existing_id) = self.track_index_by_spotify_id.get(&track.spotify_id) {
+            if track.liked {
+                self.tracks[existing_id].liked = true;
+            }
+            return existing_id;
+        }
+        let id = self.tracks.len();
+        track.id = id;
+        self.track_index_by_spotify_id
+            .insert(track.spotify_id.clone(), id);
+        self.tracks.push(track);
+        id
+    }
+
+    pub fn apply_username(&mut self, name: String) {
+        self.username = name;
+    }
+
+    pub fn apply_playlists(&mut self, playlists: Vec<Playlist>) {
+        self.playlists = playlists;
+        self.selected_playlist = 0;
+        self.active_playlist = 0;
+        self.selected_track_row = 0;
+        self.status_message = Some("Biblioteca cargada".to_string());
+        if let Some(first) = self.playlists.first() {
+            self.pending_actions.push(AppAction::LoadPlaylist {
+                playlist_idx: 0,
+                spotify_id: first.spotify_id.clone(),
+                is_liked: first.is_liked_collection,
+            });
+        }
+    }
+
+    pub fn apply_playlist_tracks(&mut self, playlist_idx: usize, incoming: Vec<Track>) {
+        let mut ids = Vec::with_capacity(incoming.len());
+        for t in incoming {
+            ids.push(self.upsert_track(t));
+        }
+        if let Some(p) = self.playlists.get_mut(playlist_idx) {
+            p.total_tracks = ids.len();
+            p.track_ids = ids;
+            p.tracks_loaded = true;
+            self.status_message = Some(format!("{} ({} canciones)", p.name, p.total_tracks));
+        }
+        self.clamp_track_selection();
+    }
+
+    pub fn apply_search_results(&mut self, query: String, incoming: Vec<Track>) {
+        let mut ids = Vec::with_capacity(incoming.len());
+        for t in incoming {
+            ids.push(self.upsert_track(t));
+        }
+        let count = ids.len();
+        self.search_query = query;
+        self.search_results_ids = Some(ids);
+        self.selected_track_row = 0;
+        self.status_message = Some(format!("{count} resultados en Spotify"));
+    }
+
+    pub fn set_status(&mut self, msg: impl Into<String>) {
+        self.status_message = Some(msg.into());
+    }
+
+    pub fn playlist_track_ids(&self, playlist_idx: usize) -> Vec<usize> {
+        let Some(playlist) = self.playlists.get(playlist_idx) else {
+            return vec![];
+        };
+        if playlist.is_liked_collection {
+            self.tracks
+                .iter()
+                .filter(|t| t.liked)
+                .map(|t| t.id)
+                .collect()
+        } else {
+            playlist.track_ids.clone()
+        }
+    }
+
+    pub fn visible_tracks(&self) -> Vec<&Track> {
+        if let Some(ref ids) = self.search_results_ids {
+            return ids.iter().filter_map(|&id| self.tracks.get(id)).collect();
+        }
+
+        let ids = self.playlist_track_ids(self.active_playlist);
+        let query = self.search_query.trim().to_lowercase();
+
+        ids.into_iter()
+            .filter_map(|id| self.tracks.get(id))
+            .filter(|t| {
+                if query.is_empty() {
+                    true
+                } else {
+                    t.title.to_lowercase().contains(&query)
+                        || t.artist.to_lowercase().contains(&query)
+                        || t.album.to_lowercase().contains(&query)
+                }
+            })
+            .collect()
+    }
+
+    pub fn active_playlist(&self) -> Option<&Playlist> {
+        self.playlists.get(self.active_playlist)
+    }
+
+    pub fn playing_track(&self) -> Option<&Track> {
+        self.playing_track_id.and_then(|id| self.tracks.get(id))
+    }
+
+    pub fn upcoming_tracks(&self) -> Vec<&Track> {
+        let ids = if let Some(ref search_ids) = self.search_results_ids {
+            search_ids.clone()
+        } else {
+            self.playlist_track_ids(self.playing_playlist)
+        };
+        if ids.is_empty() {
+            return vec![];
+        }
+        let start = self
+            .playing_track_id
+            .and_then(|cur| ids.iter().position(|&id| id == cur))
+            .map(|pos| pos + 1)
+            .unwrap_or(0);
+
+        (0..3)
+            .filter_map(|offset| {
+                let idx = (start + offset) % ids.len();
+                let id = ids[idx];
+                if Some(id) == self.playing_track_id && ids.len() > 1 {
+                    None
+                } else {
+                    self.tracks.get(id)
+                }
+            })
+            .collect()
+    }
+
+    pub fn active_playlist_total_secs(&self) -> u64 {
+        self.visible_tracks().iter().map(|t| t.duration_secs).sum()
+    }
+
+    pub fn playlist_subtitle(&self, idx: usize) -> String {
+        let p = &self.playlists[idx];
+        let count = if p.is_liked_collection {
+            self.playlist_track_ids(idx).len()
+        } else if p.tracks_loaded {
+            p.track_ids.len()
+        } else {
+            p.total_tracks
+        };
+        if p.is_liked_collection {
+            format!("Playlist • {count} canciones")
+        } else {
+            format!("Playlist • {} • {count} pistas", p.owner)
+        }
+    }
+
+    pub fn on_key(&mut self, key: KeyEvent) {
+        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            self.should_quit = true;
+            return;
+        }
+
+        if self.focus == Focus::Search {
+            self.on_search_key(key.code);
+            return;
+        }
+
+        match key.code {
+            KeyCode::Char('q') => self.should_quit = true,
+            KeyCode::Esc => {
+                if !self.search_query.is_empty() || self.search_results_ids.is_some() {
+                    self.search_query.clear();
+                    self.search_results_ids = None;
+                    self.clamp_track_selection();
+                } else {
+                    self.should_quit = true;
+                }
+            }
+            KeyCode::Tab | KeyCode::BackTab => {
+                self.focus = match self.focus {
+                    Focus::Sidebar => Focus::Tracks,
+                    Focus::Tracks | Focus::Search => Focus::Sidebar,
+                };
+            }
+            KeyCode::Char('/') => {
+                self.focus = Focus::Search;
+            }
+            KeyCode::Down | KeyCode::Char('j') => self.move_selection(1),
+            KeyCode::Up | KeyCode::Char('k') => self.move_selection(-1),
+            KeyCode::Enter => self.activate_selection(),
+            KeyCode::Char(' ') => {
+                if self.playing_track_id.is_some() {
+                    self.is_playing = !self.is_playing;
+                    self.pending_actions.push(if self.is_playing {
+                        AppAction::Resume
+                    } else {
+                        AppAction::Pause
+                    });
+                } else {
+                    self.activate_selection();
+                }
+            }
+            KeyCode::Char('n') => self.next_track(),
+            KeyCode::Char('p') => self.prev_track(),
+            KeyCode::Right | KeyCode::Char('l') => self.seek(5.0),
+            KeyCode::Left | KeyCode::Char('h') => self.seek(-5.0),
+            KeyCode::Char('f') => self.toggle_like_selected(),
+            KeyCode::Char('s') => self.shuffle = !self.shuffle,
+            KeyCode::Char('r') => self.repeat = !self.repeat,
+            KeyCode::Char('+') | KeyCode::Char('=') => {
+                self.muted = false;
+                self.volume = (self.volume + 10).min(100);
+                self.pending_actions.push(AppAction::SetVolume {
+                    volume: self.volume,
+                    muted: self.muted,
+                });
+            }
+            KeyCode::Char('-') => {
+                self.muted = false;
+                self.volume = self.volume.saturating_sub(10);
+                self.pending_actions.push(AppAction::SetVolume {
+                    volume: self.volume,
+                    muted: self.muted,
+                });
+            }
+            KeyCode::Char('m') => {
+                self.muted = !self.muted;
+                self.pending_actions.push(AppAction::SetVolume {
+                    volume: self.volume,
+                    muted: self.muted,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn on_search_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Esc => {
+                self.search_query.clear();
+                self.search_results_ids = None;
+                self.focus = Focus::Tracks;
+                self.clamp_track_selection();
+            }
+            KeyCode::Enter => {
+                self.focus = Focus::Tracks;
+                let q = self.search_query.trim().to_string();
+                if !self.demo_mode && !q.is_empty() {
+                    self.status_message = Some(format!("Buscando \"{q}\" en Spotify..."));
+                    self.pending_actions.push(AppAction::SearchGlobal(q));
+                }
+                self.clamp_track_selection();
+            }
+            KeyCode::Tab => {
+                self.focus = Focus::Tracks;
+                self.clamp_track_selection();
+            }
+            KeyCode::Backspace => {
+                self.search_query.pop();
+                if self.search_query.is_empty() {
+                    self.search_results_ids = None;
+                }
+                self.clamp_track_selection();
+            }
+            KeyCode::Char(c) => {
+                self.search_query.push(c);
+                self.clamp_track_selection();
+            }
+            _ => {}
+        }
+    }
+
+    fn move_selection(&mut self, delta: isize) {
+        match self.focus {
+            Focus::Sidebar => {
+                let len = self.playlists.len();
+                if len > 0 {
+                    self.selected_playlist = wrap_step(self.selected_playlist, delta, len);
+                }
+            }
+            Focus::Tracks => {
+                let len = self.visible_tracks().len();
+                if len > 0 {
+                    self.selected_track_row = wrap_step(self.selected_track_row, delta, len);
+                }
+            }
+            Focus::Search => {}
+        }
+    }
+
+    fn activate_selection(&mut self) {
+        match self.focus {
+            Focus::Sidebar => {
+                if self.playlists.is_empty() {
+                    return;
+                }
+                self.active_playlist = self.selected_playlist;
+                self.selected_track_row = 0;
+                self.search_query.clear();
+                self.search_results_ids = None;
+                self.focus = Focus::Tracks;
+
+                if let Some(p) = self.playlists.get(self.active_playlist) {
+                    if !p.tracks_loaded && !self.demo_mode {
+                        self.status_message = Some(format!("Cargando {}...", p.name));
+                        self.pending_actions.push(AppAction::LoadPlaylist {
+                            playlist_idx: self.active_playlist,
+                            spotify_id: p.spotify_id.clone(),
+                            is_liked: p.is_liked_collection,
+                        });
+                    }
+                }
+            }
+            Focus::Tracks => {
+                let target = self
+                    .visible_tracks()
+                    .get(self.selected_track_row)
+                    .map(|t| (t.id, t.spotify_id.clone(), t.title.clone()));
+                if let Some((id, spotify_id, title)) = target {
+                    self.playing_track_id = Some(id);
+                    self.playing_playlist = self.active_playlist;
+                    self.elapsed_secs = 0.0;
+                    self.is_playing = true;
+                    if !self.demo_mode {
+                        self.status_message = Some(format!("Reproduciendo {title}"));
+                    }
+                    self.pending_actions.push(AppAction::PlayTrack { spotify_id });
+                }
+            }
+            Focus::Search => {}
+        }
+    }
+
+    fn toggle_like_selected(&mut self) {
+        let target_id = match self.focus {
+            Focus::Tracks => self
+                .visible_tracks()
+                .get(self.selected_track_row)
+                .map(|t| t.id),
+            _ => self.playing_track_id,
+        };
+        if let Some(id) = target_id {
+            if let Some(track) = self.tracks.get_mut(id) {
+                track.liked = !track.liked;
+                let spotify_id = track.spotify_id.clone();
+                let liked = track.liked;
+                self.pending_actions
+                    .push(AppAction::SetLike { spotify_id, liked });
+            }
+            self.clamp_track_selection();
+        }
+    }
+
+    pub fn next_track(&mut self) {
+        let ids = if let Some(ref search_ids) = self.search_results_ids {
+            search_ids.clone()
+        } else {
+            self.playlist_track_ids(self.playing_playlist)
+        };
+        if ids.is_empty() {
+            return;
+        }
+        let next_idx = match self
+            .playing_track_id
+            .and_then(|cur| ids.iter().position(|&id| id == cur))
+        {
+            Some(pos) if self.shuffle && ids.len() > 2 => (pos + 2) % ids.len(),
+            Some(pos) => (pos + 1) % ids.len(),
+            None => 0,
+        };
+        let next_id = ids[next_idx];
+        self.playing_track_id = Some(next_id);
+        self.elapsed_secs = 0.0;
+        self.is_playing = true;
+        if let Some(t) = self.tracks.get(next_id) {
+            self.pending_actions.push(AppAction::PlayTrack {
+                spotify_id: t.spotify_id.clone(),
+            });
+        }
+    }
+
+    pub fn prev_track(&mut self) {
+        if self.elapsed_secs > 3.0 {
+            self.elapsed_secs = 0.0;
+            self.pending_actions.push(AppAction::SeekMs(0));
+            return;
+        }
+        let ids = if let Some(ref search_ids) = self.search_results_ids {
+            search_ids.clone()
+        } else {
+            self.playlist_track_ids(self.playing_playlist)
+        };
+        if ids.is_empty() {
+            return;
+        }
+        let prev_idx = match self
+            .playing_track_id
+            .and_then(|cur| ids.iter().position(|&id| id == cur))
+        {
+            Some(pos) => wrap_step(pos, -1, ids.len()),
+            None => 0,
+        };
+        let prev_id = ids[prev_idx];
+        self.playing_track_id = Some(prev_id);
+        self.elapsed_secs = 0.0;
+        self.is_playing = true;
+        if let Some(t) = self.tracks.get(prev_id) {
+            self.pending_actions.push(AppAction::PlayTrack {
+                spotify_id: t.spotify_id.clone(),
+            });
+        }
+    }
+
+    fn seek(&mut self, delta: f64) {
+        let Some(track) = self.playing_track() else {
+            return;
+        };
+        let max = track.duration_secs as f64;
+        self.elapsed_secs = (self.elapsed_secs + delta).clamp(0.0, max);
+        self.pending_actions
+            .push(AppAction::SeekMs((self.elapsed_secs * 1000.0) as u32));
+    }
+
+    pub fn on_end_of_track(&mut self) {
+        if self.repeat {
+            if let Some(t) = self.playing_track() {
+                let spotify_id = t.spotify_id.clone();
+                self.elapsed_secs = 0.0;
+                self.is_playing = true;
+                self.pending_actions.push(AppAction::PlayTrack { spotify_id });
+            }
+        } else {
+            self.next_track();
+        }
+    }
+
+    pub fn tick(&mut self, dt_secs: f64) {
+        if !self.is_playing {
+            return;
+        }
+        let Some(duration) = self.playing_track().map(|t| t.duration_secs as f64) else {
+            return;
+        };
+        self.elapsed_secs = (self.elapsed_secs + dt_secs).min(duration);
+        if self.demo_mode && self.elapsed_secs >= duration {
+            self.on_end_of_track();
+        }
+    }
+
+    fn clamp_track_selection(&mut self) {
+        let len = self.visible_tracks().len();
+        if len == 0 {
+            self.selected_track_row = 0;
+        } else if self.selected_track_row >= len {
+            self.selected_track_row = len - 1;
+        }
+    }
+}
+
+fn wrap_step(index: usize, delta: isize, len: usize) -> usize {
+    let n = len as isize;
+    (index as isize + delta).rem_euclid(n) as usize
+}
+
+pub fn format_mm_ss(secs: u64) -> String {
+    format!("{:02}:{:02}", secs / 60, secs % 60)
+}
+
+pub fn format_total_duration(secs: u64) -> String {
+    let mins = secs / 60;
+    let rem = secs % 60;
+    format!("{mins} min {rem:02} s")
+}
