@@ -16,8 +16,8 @@ use crate::player_icons::{
 const BG_CANVAS: Color = Color::Rgb(0, 0, 0);
 const BG_PANEL: Color = Color::Rgb(18, 18, 18);
 const BG_ELEVATED: Color = Color::Rgb(34, 34, 34);
-const BG_SEARCH: Color = Color::Rgb(28, 28, 28);
-const BG_SEARCH_FOCUSED: Color = Color::Rgb(38, 38, 38);
+const BG_SEARCH: Color = Color::Rgb(0, 0, 0);
+const BG_SEARCH_FOCUSED: Color = Color::Rgb(0, 0, 0);
 const BG_SELECTED: Color = Color::Rgb(46, 46, 46);
 const BG_CHIP: Color = Color::Rgb(42, 42, 42);
 const BG_BANNER: Color = Color::Rgb(22, 54, 35);

@@ -128,9 +128,12 @@ fn render_home_protocol(picker: &Picker, active: bool) -> Option<Protocol> {
 }
 
 fn render_search_protocol(picker: &Picker, focused: bool) -> Option<Protocol> {
-    let bg = if focused { BG_PILL_ACTIVE } else { BG_PILL };
     let fg = if focused { SPOTIFY_GREEN } else { LIGHT_GRAY };
-    let mut img = RgbaImage::from_pixel(48, 48, Rgba([bg[0], bg[1], bg[2], 255]));
+    let mut img = RgbaImage::from_pixel(
+        48,
+        48,
+        Rgba([BG_CANVAS[0], BG_CANVAS[1], BG_CANVAS[2], 255]),
+    );
 
     // Magnifying glass lens + diagonal handle
     stroke_ring(&mut img, 20.0, 20.0, 11.5, 2.4, fg);
