@@ -1,6 +1,12 @@
+use std::sync::Arc;
+
+use librespot_core::session::Session;
+use librespot_core::spotify_uri::SpotifyUri;
+use librespot_metadata::{Metadata, Playlist as MetaPlaylist, Track as MetaTrack};
 use ratatui::style::Color;
 use reqwest::Client;
 use serde::Deserialize;
+use tokio::sync::Semaphore;
 
 use crate::app::{Playlist, SPOTIFY_GREEN, Track};
 
@@ -92,6 +98,12 @@ struct SearchResponse {
 struct SearchTracksPage {
     #[serde(default)]
     items: Vec<Option<ApiTrack>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BatchTracksResponse {
+    #[serde(default)]
+    tracks: Vec<Option<ApiTrack>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -357,6 +369,138 @@ impl SpotifyApi {
         }
         Ok(())
     }
+
+    pub async fn fetch_tracks_by_ids(&self, ids: &[String]) -> Result<Vec<Track>, String> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+
+        let mut handles = Vec::new();
+        for (chunk_idx, chunk) in ids.chunks(50).enumerate() {
+            let client = self.client.clone();
+            let token = self.access_token.clone();
+            let joined = chunk.join(",");
+            handles.push(tokio::spawn(async move {
+                let resp = client
+                    .get(format!("{API_BASE}/tracks"))
+                    .query(&[("ids", joined.as_str()), ("market", "from_token")])
+                    .bearer_auth(&token)
+                    .send()
+                    .await
+                    .map_err(|e| format!("Error batch tracks: {e}"))?;
+
+                if !resp.status().is_success() {
+                    return Err(format!("Spotify API /tracks ({})", resp.status()));
+                }
+
+                let page: BatchTracksResponse = resp
+                    .json()
+                    .await
+                    .map_err(|e| format!("Error parseando batch tracks: {e}"))?;
+
+                let tracks: Vec<Track> = page
+                    .tracks
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|t| convert_api_track(t, false))
+                    .collect();
+                Ok::<(usize, Vec<Track>), String>((chunk_idx, tracks))
+            }));
+        }
+
+        let mut chunks_out = Vec::new();
+        for h in handles {
+            let res = h.await.map_err(|e| format!("Task batch cancelada: {e}"))??;
+            chunks_out.push(res);
+        }
+        chunks_out.sort_by_key(|(idx, _)| *idx);
+        Ok(chunks_out.into_iter().flat_map(|(_, v)| v).collect())
+    }
+}
+
+pub async fn fetch_playlist_tracks_via_librespot(
+    session: &Session,
+    api: &SpotifyApi,
+    playlist_id: &str,
+) -> Result<Vec<Track>, String> {
+    let uri_str = format!("spotify:playlist:{playlist_id}");
+    let uri = SpotifyUri::from_uri(&uri_str)
+        .map_err(|e| format!("URI de playlist inválida ({uri_str}): {e}"))?;
+
+    let meta_playlist = MetaPlaylist::get(session, &uri)
+        .await
+        .map_err(|e| format!("librespot playlist error: {e}"))?;
+
+    let track_uris: Vec<SpotifyUri> = meta_playlist
+        .tracks()
+        .filter(|u| matches!(u, SpotifyUri::Track { .. }))
+        .take(100)
+        .cloned()
+        .collect();
+
+    // Fast path: 1-2 parallel Web API batch requests (50 tracks each) instead of 100 individual calls
+    let track_ids: Vec<String> = track_uris
+        .iter()
+        .filter_map(|u| u.to_id().ok())
+        .collect();
+    if let Ok(tracks) = api.fetch_tracks_by_ids(&track_ids).await {
+        if !tracks.is_empty() {
+            return Ok(tracks);
+        }
+    }
+
+    // Fallback: parallel librespot-metadata Track::get
+    let sem = Arc::new(Semaphore::new(24));
+    let mut handles = Vec::with_capacity(track_uris.len());
+
+    for (idx, track_uri) in track_uris.into_iter().enumerate() {
+        let session = session.clone();
+        let sem = Arc::clone(&sem);
+        handles.push(tokio::spawn(async move {
+            let _permit = sem.acquire_owned().await.ok()?;
+            let meta = MetaTrack::get(&session, &track_uri).await.ok()?;
+            let spotify_id = meta.id.to_id().ok()?;
+            let artist = if meta.artists.is_empty() {
+                "Desconocido".to_string()
+            } else {
+                meta.artists
+                    .iter()
+                    .map(|a| a.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let cover_url = meta
+                .album
+                .covers
+                .iter()
+                .min_by_key(|img| (img.width - 300).abs())
+                .map(|img| format!("https://i.scdn.co/image/{}", img.id));
+
+            Some((
+                idx,
+                Track {
+                    id: 0,
+                    spotify_id,
+                    title: meta.name,
+                    artist,
+                    album: meta.album.name,
+                    year: "—".to_string(),
+                    duration_secs: ((meta.duration.max(0) as u64) / 1000).max(1),
+                    liked: false,
+                    cover_url,
+                },
+            ))
+        }));
+    }
+
+    let mut ordered = Vec::new();
+    for handle in handles {
+        if let Ok(Some(item)) = handle.await {
+            ordered.push(item);
+        }
+    }
+    ordered.sort_by_key(|(idx, _)| *idx);
+    Ok(ordered.into_iter().map(|(_, t)| t).collect())
 }
 
 fn convert_api_track(t: ApiTrack, liked: bool) -> Option<Track> {

@@ -3225,6 +3225,7 @@ dependencies = [
  "dirs",
  "image",
  "librespot-core",
+ "librespot-metadata",
  "librespot-oauth",
  "librespot-playback",
  "ratatui",
