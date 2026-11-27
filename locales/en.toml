@@ -1,0 +1,175 @@
+# Spotuify — English (default)
+
+[cli]
+logout_done = "Spotuify session closed and cache cleared."
+oauth_html_success = """
+<html><body style='background:#121212;color:#1DB954;font-family:sans-serif;text-align:center;padding-top:4rem;'>\
+<h1>Spotuify connected</h1>\
+<p style='color:#fff;'>You can close this tab and return to your terminal.</p>\
+</body></html>"""
+auth_opening_library_login = "Opening Spotify login for your library..."
+auth_authorizing_audio = "Authorizing native audio engine (librespot, first time only)..."
+
+[player]
+loading_audio = "Loading audio..."
+loading_track = "Loading track..."
+track_unavailable = "Track unavailable on Spotify"
+no_audio_backend = "Could not find pw-cat, paplay, or aplay for audio playback"
+stdin_unavailable = "stdin unavailable"
+audio_sink_closed = "Audio sink closed"
+audio_engine_error = "Error starting audio engine: {err}"
+softmixer_error = "Could not initialize SoftMixer: {err}"
+invalid_track_uri = "Invalid track URI ({uri}): {err}"
+audio_active = "Audio active ({backend} · {format})"
+audio_write_error = "Error writing audio ({backend}): {err}"
+
+[library]
+loading_spotify_library = "Loading your Spotify library..."
+library_loaded = "Library loaded"
+liked_songs_name = "Liked Songs"
+liked_songs_desc = "Your saved songs library on Spotify"
+liked_songs_owner = "You"
+default_playlist_desc = "Spotify playlist"
+artist_label = "Artist"
+unknown_artist = "Unknown"
+playlists_count = "{count} playlists"
+liked_count = "{count} songs"
+playlist_subtitle = "{count} tracks · {owner}"
+playlist_loaded = "{name} ({count} tracks)"
+artist_loaded = "{name} ({tracks} tracks · {albums} albums)"
+playing = "Playing {title}"
+loading = "Loading {name}..."
+
+[search]
+results_title = "Results: \"{query}\""
+results_count = "{total} results on Spotify"
+artists_found = "{total} artists found"
+albums_found = "{total} albums found"
+searching_global = "Searching \"{query}\" on Spotify..."
+searching_artists = "Searching artists \"{query}\"..."
+searching_albums = "Searching albums \"{query}\"..."
+loading_more_artists = "Loading more artists..."
+loading_more_albums = "Loading more albums..."
+loading_more_results = "Loading more results..."
+
+[demo]
+status = "Offline demo mode"
+liked_desc = "Your liked tracks"
+daily1_desc = "The Weeknd, Harry Styles, Dua Lipa, Daft Punk and more"
+coding_desc = "Synthwave, electronic, and steady beats for coding"
+discover_desc = "Your weekly mixtape of fresh music and hidden gems"
+rock_desc = "Timeless guitar anthems and modern classics"
+night_desc = "Neon lights and late-night drives"
+
+[header]
+search_hint_submit = " ↵ Search "
+search_placeholder = "What do you want to play?"
+
+[sidebar]
+your_library = "Your Library"
+playlists_chip = " Playlists "
+loading_playlists = "Loading playlists..."
+
+[banner]
+back_btn = " ← Back "
+tab_tracks = " Tracks "
+tab_artists = " Artists "
+tab_albums = " Albums "
+badge_album = "ALBUM"
+badge_artist = "ARTIST"
+badge_playlist = "PLAYLIST"
+badge_search_tracks = "GLOBAL SEARCH · TRACKS"
+badge_search_artists = "GLOBAL SEARCH · ARTISTS"
+badge_search_albums = "GLOBAL SEARCH · ALBUMS"
+search_banner_desc = "Use the tabs or 1/2/3 to switch between Tracks, Artists, and Albums"
+connecting_spotify = "Connecting to Spotify..."
+fetching_playlists = "Fetching your playlists and saved songs"
+btn_pause = "  ⏸ Pause  "
+btn_play = "  ▶ Play  "
+stats = " • {count} tracks, {duration}"
+
+[tables]
+no_artists_found = "No artists found."
+no_albums_found = "No albums found."
+loading_tracks_from_spotify = "Loading tracks from Spotify..."
+no_search_results_hint = "No results. Press Enter to search all of Spotify or Esc to clear."
+no_tracks_in_playlist = "No tracks in this playlist."
+connecting_account = "Connecting to your Spotify account..."
+col_title = "Title"
+col_album = "Album"
+col_artist = "Artist"
+col_genre = "Genre"
+col_open = "Open"
+col_year = "Year"
+col_tracks = "Tracks"
+
+[now_playing]
+nothing_playing = "Nothing playing"
+pick_a_track = "Pick a track"
+up_next = "Up Next"
+queue_badge = "Queue"
+queue_empty = "Queue empty"
+
+[player_bar]
+pick_track_enter = "Pick a track and press Enter"
+audio_muted = "Audio muted"
+playing_from = "Playing from"
+paused_prefix = "Paused ·"
+footer_wide = [
+  ["␣", "Pause"],
+  ["n/p", "Track"],
+  ["←/→", "±5s"],
+  ["+/-", "Vol"],
+  ["m", "Mute"],
+  ["f", "Like"],
+  ["s", "Shuffle"],
+  ["r", "Repeat"],
+  ["/", "Search"],
+  ["q", "Quit"],
+]
+footer_medium = [
+  ["␣", "Pause"],
+  ["n/p", "Track"],
+  ["+/-", "Vol"],
+  ["f", "Like"],
+  ["/", "Search"],
+  ["q", "Quit"],
+]
+footer_compact = [
+  ["␣", "Play"],
+  ["n/p", "Track"],
+  ["q", "Quit"],
+]
+
+[errors]
+net_profile = "Network error loading profile: {err}"
+parse_profile = "Error reading profile: {err}"
+net_playlists = "Network error loading playlists: {err}"
+parse_playlists = "Error parsing playlists: {err}"
+load_liked = "Error loading liked songs: {err}"
+api_liked = "Spotify API liked songs ({status}): {snippet}"
+parse_liked = "Error parsing liked songs: {err}"
+load_tracks = "Error loading tracks: {err}"
+parse_tracks = "Error parsing tracks: {err}"
+search = "Error searching Spotify: {err}"
+parse_search = "Error parsing search results: {err}"
+search_artists = "Error searching artists: {err}"
+parse_artists = "Error parsing artists: {err}"
+search_albums = "Error searching albums: {err}"
+parse_albums = "Error parsing albums: {err}"
+load_album = "Error loading album: {err}"
+parse_album = "Error parsing album tracks: {err}"
+artist_empty = "No tracks or albums found for {artist}"
+load_discography = "Error loading discography: {err}"
+parse_discography = "Error parsing discography: {err}"
+update_like = "Error updating liked track: {err}"
+batch_tracks = "Error loading batch tracks: {err}"
+parse_batch_tracks = "Error parsing batch tracks: {err}"
+batch_cancelled = "Batch task cancelled: {err}"
+invalid_playlist_uri = "Invalid playlist URI ({uri}): {err}"
+cover_download = "Error downloading cover: {err}"
+cover_http = "Cover HTTP {status}"
+cover_read = "Error reading cover: {err}"
+cover_decode = "Error decoding cover: {err}"
+cover_encode = "Error encoding cover for terminal: {err}"
+cover_cancelled = "Cover task cancelled: {err}"

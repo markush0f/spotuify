@@ -1,0 +1,175 @@
+# Spotuify — Español
+
+[cli]
+logout_done = "Sesión de Spotuify cerrada y caché eliminada."
+oauth_html_success = """
+<html><body style='background:#121212;color:#1DB954;font-family:sans-serif;text-align:center;padding-top:4rem;'>\
+<h1>Spotuify conectado</h1>\
+<p style='color:#fff;'>Ya puedes cerrar esta pestaña y volver a tu terminal.</p>\
+</body></html>"""
+auth_opening_library_login = "Abriendo inicio de sesión de Spotify para tu biblioteca..."
+auth_authorizing_audio = "Autorizando motor de audio nativo (librespot, solo esta primera vez)..."
+
+[player]
+loading_audio = "Cargando audio..."
+loading_track = "Cargando pista..."
+track_unavailable = "Pista no disponible en Spotify"
+no_audio_backend = "No se encontró pw-cat, paplay ni aplay para reproducir audio"
+stdin_unavailable = "stdin no disponible"
+audio_sink_closed = "Audio sink cerrado"
+audio_engine_error = "Error iniciando motor de audio: {err}"
+softmixer_error = "No se pudo iniciar SoftMixer: {err}"
+invalid_track_uri = "URI de pista inválida ({uri}): {err}"
+audio_active = "Audio activo ({backend} · {format})"
+audio_write_error = "Error escribiendo audio ({backend}): {err}"
+
+[library]
+loading_spotify_library = "Cargando tu biblioteca de Spotify..."
+library_loaded = "Biblioteca cargada"
+liked_songs_name = "Canciones que te gustan"
+liked_songs_desc = "Tu biblioteca de canciones guardadas en Spotify"
+liked_songs_owner = "Tú"
+default_playlist_desc = "Playlist de Spotify"
+artist_label = "Artista"
+unknown_artist = "Desconocido"
+playlists_count = "{count} playlists"
+liked_count = "{count} canciones"
+playlist_subtitle = "{count} pistas · {owner}"
+playlist_loaded = "{name} ({count} canciones)"
+artist_loaded = "{name} ({tracks} canciones · {albums} álbumes)"
+playing = "Reproduciendo {title}"
+loading = "Cargando {name}..."
+
+[search]
+results_title = "Resultados: \"{query}\""
+results_count = "{total} resultados en Spotify"
+artists_found = "{total} artistas encontrados"
+albums_found = "{total} álbumes encontrados"
+searching_global = "Buscando \"{query}\" en Spotify..."
+searching_artists = "Buscando artistas \"{query}\"..."
+searching_albums = "Buscando álbumes \"{query}\"..."
+loading_more_artists = "Cargando más artistas..."
+loading_more_albums = "Cargando más álbumes..."
+loading_more_results = "Cargando más resultados..."
+
+[demo]
+status = "Modo demo offline"
+liked_desc = "Tus pistas marcadas con Me gusta"
+daily1_desc = "The Weeknd, Harry Styles, Dua Lipa, Daft Punk y más"
+coding_desc = "Synthwave, electrónica y ritmo constante para programar"
+discover_desc = "Tu selección semanal de nueva música y joyas ocultas"
+rock_desc = "Himnos atemporales de guitarras y clásicos modernos"
+night_desc = "Luces de neón y carretera nocturna"
+
+[header]
+search_hint_submit = " ↵ Buscar "
+search_placeholder = "¿Qué quieres reproducir?"
+
+[sidebar]
+your_library = "Tu biblioteca"
+playlists_chip = " Playlists "
+loading_playlists = "Cargando playlists..."
+
+[banner]
+back_btn = " ← Volver "
+tab_tracks = " Canciones "
+tab_artists = " Artistas "
+tab_albums = " Álbumes "
+badge_album = "ÁLBUM"
+badge_artist = "ARTISTA"
+badge_playlist = "PLAYLIST"
+badge_search_tracks = "BÚSQUEDA GLOBAL · CANCIONES"
+badge_search_artists = "BÚSQUEDA GLOBAL · ARTISTAS"
+badge_search_albums = "BÚSQUEDA GLOBAL · ÁLBUMES"
+search_banner_desc = "Usa las pestañas o 1/2/3 para cambiar entre Canciones, Artistas y Álbumes"
+connecting_spotify = "Conectando con Spotify..."
+fetching_playlists = "Obteniendo tus playlists y canciones guardadas"
+btn_pause = "  ⏸ Pausar  "
+btn_play = "  ▶ Reproducir  "
+stats = " • {count} canciones, {duration}"
+
+[tables]
+no_artists_found = "Sin artistas encontrados."
+no_albums_found = "Sin álbumes encontrados."
+loading_tracks_from_spotify = "Cargando canciones desde Spotify..."
+no_search_results_hint = "Sin resultados. Pulsa Enter para buscar en todo Spotify o Esc para limpiar."
+no_tracks_in_playlist = "No hay canciones en esta playlist."
+connecting_account = "Conectando con tu cuenta de Spotify..."
+col_title = "Título"
+col_album = "Álbum"
+col_artist = "Artista"
+col_genre = "Género"
+col_open = "Abrir"
+col_year = "Año"
+col_tracks = "Pistas"
+
+[now_playing]
+nothing_playing = "Sin reproducción"
+pick_a_track = "Elige una canción"
+up_next = "A continuación"
+queue_badge = "Cola"
+queue_empty = "Cola vacía"
+
+[player_bar]
+pick_track_enter = "Elige una pista y pulsa Enter"
+audio_muted = "Audio silenciado"
+playing_from = "Sonando en"
+paused_prefix = "En pausa ·"
+footer_wide = [
+  ["␣", "Pausa"],
+  ["n/p", "Pista"],
+  ["←/→", "±5s"],
+  ["+/-", "Vol"],
+  ["m", "Mute"],
+  ["f", "Me gusta"],
+  ["s", "Aleat."],
+  ["r", "Repetir"],
+  ["/", "Buscar"],
+  ["q", "Salir"],
+]
+footer_medium = [
+  ["␣", "Pausa"],
+  ["n/p", "Pista"],
+  ["+/-", "Vol"],
+  ["f", "Like"],
+  ["/", "Buscar"],
+  ["q", "Salir"],
+]
+footer_compact = [
+  ["␣", "Play"],
+  ["n/p", "Pista"],
+  ["q", "Salir"],
+]
+
+[errors]
+net_profile = "Error de red al cargar perfil: {err}"
+parse_profile = "Error al leer perfil: {err}"
+net_playlists = "Error de red al cargar playlists: {err}"
+parse_playlists = "Error al parsear playlists: {err}"
+load_liked = "Error al cargar favoritos: {err}"
+api_liked = "Spotify API favoritos ({status}): {snippet}"
+parse_liked = "Error al parsear favoritos: {err}"
+load_tracks = "Error al cargar canciones: {err}"
+parse_tracks = "Error al parsear canciones: {err}"
+search = "Error al buscar en Spotify: {err}"
+parse_search = "Error al parsear búsqueda: {err}"
+search_artists = "Error al buscar artistas: {err}"
+parse_artists = "Error al parsear artistas: {err}"
+search_albums = "Error al buscar álbumes: {err}"
+parse_albums = "Error al parsear álbumes: {err}"
+load_album = "Error al cargar álbum: {err}"
+parse_album = "Error al parsear pistas del álbum: {err}"
+artist_empty = "No se encontraron canciones ni álbumes de {artist}"
+load_discography = "Error cargando discografía: {err}"
+parse_discography = "Error parseando discografía: {err}"
+update_like = "Error al actualizar favorito: {err}"
+batch_tracks = "Error batch tracks: {err}"
+parse_batch_tracks = "Error parseando batch tracks: {err}"
+batch_cancelled = "Task batch cancelada: {err}"
+invalid_playlist_uri = "URI de playlist inválida ({uri}): {err}"
+cover_download = "Error descargando portada: {err}"
+cover_http = "Portada HTTP {status}"
+cover_read = "Error leyendo portada: {err}"
+cover_decode = "Error decodificando portada: {err}"
+cover_encode = "Error codificando portada para terminal: {err}"
+cover_cancelled = "Task de portada cancelada: {err}"
