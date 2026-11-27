@@ -39,7 +39,8 @@ enum BackendEvent {
     Username(String),
     Playlists(Vec<Playlist>),
     PlaylistTracks { playlist_idx: usize, tracks: Vec<Track> },
-    SearchResults { query: String, tracks: Vec<Track> },
+    SearchResults { query: String, offset: u32, tracks: Vec<Track> },
+    SearchError(String),
     CoverLoaded { slot: CoverSlot, url: String, protocol: Protocol },
     Status(String),
 }
@@ -114,9 +115,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         playlist_idx,
                         tracks,
                     } => app.apply_playlist_tracks(playlist_idx, tracks),
-                    BackendEvent::SearchResults { query, tracks } => {
-                        app.apply_search_results(query, tracks)
-                    }
+                    BackendEvent::SearchResults {
+                        query,
+                        offset,
+                        tracks,
+                    } => app.apply_search_results(query, offset, tracks),
+                    BackendEvent::SearchError(msg) => app.on_search_error(msg),
                     BackendEvent::CoverLoaded {
                         slot,
                         url,
@@ -293,16 +297,20 @@ fn dispatch_actions(
                     }
                 });
             }
-            AppAction::SearchGlobal(query) => {
+            AppAction::SearchGlobal { query, offset } => {
                 let api = api.clone();
                 let tx = tx.clone();
                 tokio::spawn(async move {
-                    match api.search_tracks(&query).await {
+                    match api.search_tracks_from(&query, offset).await {
                         Ok(tracks) => {
-                            let _ = tx.send(BackendEvent::SearchResults { query, tracks });
+                            let _ = tx.send(BackendEvent::SearchResults {
+                                query,
+                                offset,
+                                tracks,
+                            });
                         }
                         Err(e) => {
-                            let _ = tx.send(BackendEvent::Status(e));
+                            let _ = tx.send(BackendEvent::SearchError(e));
                         }
                     }
                 });

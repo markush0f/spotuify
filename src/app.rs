@@ -116,7 +116,10 @@ pub enum AppAction {
         spotify_id: String,
         liked: bool,
     },
-    SearchGlobal(String),
+    SearchGlobal {
+        query: String,
+        offset: u32,
+    },
 }
 
 pub struct App {
@@ -140,6 +143,11 @@ pub struct App {
     pub muted: bool,
     pub search_query: String,
     pub search_results_ids: Option<Vec<usize>>,
+    search_debounce_secs: Option<f64>,
+    last_dispatched_search: String,
+    search_next_offset: u32,
+    search_has_more: bool,
+    search_loading_more: bool,
     pub should_quit: bool,
     pending_actions: Vec<AppAction>,
     banner_covers: HashMap<String, Protocol>,
@@ -176,6 +184,11 @@ impl App {
             muted: false,
             search_query: String::new(),
             search_results_ids: None,
+            search_debounce_secs: None,
+            last_dispatched_search: String::new(),
+            search_next_offset: 0,
+            search_has_more: false,
+            search_loading_more: false,
             should_quit: false,
             pending_actions: vec![],
             banner_covers: HashMap::new(),
@@ -212,6 +225,11 @@ impl App {
             muted: false,
             search_query: String::new(),
             search_results_ids: None,
+            search_debounce_secs: None,
+            last_dispatched_search: String::new(),
+            search_next_offset: 0,
+            search_has_more: false,
+            search_loading_more: false,
             should_quit: false,
             pending_actions: vec![],
             banner_covers: HashMap::new(),
@@ -390,16 +408,39 @@ impl App {
         self.clamp_track_selection();
     }
 
-    pub fn apply_search_results(&mut self, query: String, incoming: Vec<Track>) {
-        let mut ids = Vec::with_capacity(incoming.len());
-        for t in incoming {
-            ids.push(self.upsert_track(t));
+    pub fn apply_search_results(&mut self, query: String, offset: u32, incoming: Vec<Track>) {
+        // Ignore stale responses if the user already changed or cleared the query
+        if !self.search_query.trim().eq_ignore_ascii_case(query.trim()) {
+            return;
         }
-        let count = ids.len();
-        self.search_query = query;
-        self.search_results_ids = Some(ids);
-        self.selected_track_row = 0;
-        self.status_message = Some(format!("{count} resultados en Spotify"));
+        self.search_loading_more = false;
+        let fetched = incoming.len();
+        let mut new_ids = Vec::with_capacity(fetched);
+        for t in incoming {
+            new_ids.push(self.upsert_track(t));
+        }
+
+        if offset == 0 {
+            self.search_results_ids = Some(new_ids);
+            self.selected_track_row = 0;
+        } else {
+            let list = self.search_results_ids.get_or_insert_with(Vec::new);
+            for id in new_ids {
+                if !list.contains(&id) {
+                    list.push(id);
+                }
+            }
+        }
+
+        self.search_next_offset = offset.saturating_add(30);
+        self.search_has_more = fetched >= 10 && self.search_next_offset < 1000;
+        let total = self.search_results_ids.as_ref().map(|v| v.len()).unwrap_or(0);
+        self.status_message = Some(format!("{total} resultados en Spotify"));
+    }
+
+    pub fn on_search_error(&mut self, msg: String) {
+        self.search_loading_more = false;
+        self.status_message = Some(msg);
     }
 
     pub fn set_status(&mut self, msg: impl Into<String>) {
@@ -727,15 +768,17 @@ impl App {
             KeyCode::Esc => {
                 self.search_query.clear();
                 self.search_results_ids = None;
+                self.search_debounce_secs = None;
+                self.last_dispatched_search.clear();
                 self.focus = Focus::Tracks;
                 self.clamp_track_selection();
             }
             KeyCode::Enter => {
                 self.focus = Focus::Tracks;
+                self.search_debounce_secs = None;
                 let q = self.search_query.trim().to_string();
                 if !self.demo_mode && !q.is_empty() {
-                    self.status_message = Some(format!("Buscando \"{q}\" en Spotify..."));
-                    self.pending_actions.push(AppAction::SearchGlobal(q));
+                    self.start_global_search(q);
                 }
                 self.clamp_track_selection();
             }
@@ -745,13 +788,20 @@ impl App {
             }
             KeyCode::Backspace => {
                 self.search_query.pop();
-                if self.search_query.is_empty() {
+                if self.search_query.trim().is_empty() {
                     self.search_results_ids = None;
+                    self.search_debounce_secs = None;
+                    self.last_dispatched_search.clear();
+                } else if !self.demo_mode && self.search_query.trim().chars().count() >= 2 {
+                    self.search_debounce_secs = Some(0.35);
                 }
                 self.clamp_track_selection();
             }
             KeyCode::Char(c) => {
                 self.search_query.push(c);
+                if !self.demo_mode && self.search_query.trim().chars().count() >= 2 {
+                    self.search_debounce_secs = Some(0.35);
+                }
                 self.clamp_track_selection();
             }
             _ => {}
@@ -769,7 +819,14 @@ impl App {
             Focus::Tracks => {
                 let len = self.visible_tracks().len();
                 if len > 0 {
-                    self.selected_track_row = wrap_step(self.selected_track_row, delta, len);
+                    if self.search_results_ids.is_some() && self.search_has_more {
+                        let next = (self.selected_track_row as isize + delta)
+                            .clamp(0, (len - 1) as isize) as usize;
+                        self.selected_track_row = next;
+                    } else {
+                        self.selected_track_row = wrap_step(self.selected_track_row, delta, len);
+                    }
+                    self.maybe_load_more_search();
                 }
             }
             Focus::Search => {}
@@ -923,6 +980,22 @@ impl App {
     }
 
     pub fn tick(&mut self, dt_secs: f64) {
+        if let Some(rem) = self.search_debounce_secs {
+            let next = rem - dt_secs;
+            if next <= 0.0 {
+                self.search_debounce_secs = None;
+                let q = self.search_query.trim().to_string();
+                if !self.demo_mode
+                    && q.chars().count() >= 2
+                    && !q.eq_ignore_ascii_case(&self.last_dispatched_search)
+                {
+                    self.start_global_search(q);
+                }
+            } else {
+                self.search_debounce_secs = Some(next);
+            }
+        }
+
         if !self.is_playing {
             return;
         }
@@ -974,6 +1047,7 @@ impl App {
                     let len = self.visible_tracks().len();
                     if len > 0 {
                         self.selected_track_row = (self.selected_track_row + 1).min(len - 1);
+                        self.maybe_load_more_search();
                     }
                 }
             }
@@ -1274,6 +1348,36 @@ impl App {
         self.elapsed_secs = (ratio.clamp(0.0, 1.0) * max).clamp(0.0, max);
         self.pending_actions
             .push(AppAction::SeekMs((self.elapsed_secs * 1000.0) as u32));
+    }
+
+    fn start_global_search(&mut self, query: String) {
+        self.last_dispatched_search = query.clone();
+        self.search_next_offset = 0;
+        self.search_has_more = false;
+        self.search_loading_more = true;
+        self.status_message = Some(format!("Buscando \"{query}\" en Spotify..."));
+        self.pending_actions
+            .push(AppAction::SearchGlobal { query, offset: 0 });
+    }
+
+    fn maybe_load_more_search(&mut self) {
+        if self.demo_mode || !self.search_has_more || self.search_loading_more {
+            return;
+        }
+        let Some(ref ids) = self.search_results_ids else {
+            return;
+        };
+        if self.selected_track_row.saturating_add(8) >= ids.len() {
+            let q = self.search_query.trim().to_string();
+            if !q.is_empty() {
+                self.search_loading_more = true;
+                self.status_message = Some("Cargando más resultados...".to_string());
+                self.pending_actions.push(AppAction::SearchGlobal {
+                    query: q,
+                    offset: self.search_next_offset,
+                });
+            }
+        }
     }
 
     fn set_volume_level(&mut self, volume: u8) {

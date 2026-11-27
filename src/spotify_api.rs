@@ -314,15 +314,38 @@ impl SpotifyApi {
             .collect())
     }
 
-    pub async fn search_tracks(&self, query: &str) -> Result<Vec<Track>, String> {
+    pub async fn search_tracks_from(
+        &self,
+        query: &str,
+        start_offset: u32,
+    ) -> Result<Vec<Track>, String> {
+        // Spotify Development Mode (Feb 2026+) caps /v1/search at limit=10 per request.
+        // Fetch three pages (start_offset + 0, +10, +20) in parallel for up to 30 results per batch.
+        let (p0, p1, p2) = tokio::join!(
+            self.search_tracks_page(query, start_offset),
+            self.search_tracks_page(query, start_offset + 10),
+            self.search_tracks_page(query, start_offset + 20),
+        );
+        let mut tracks = p0?;
+        if let Ok(more) = p1 {
+            tracks.extend(more);
+        }
+        if let Ok(more) = p2 {
+            tracks.extend(more);
+        }
+        Ok(tracks)
+    }
+
+    async fn search_tracks_page(&self, query: &str, offset: u32) -> Result<Vec<Track>, String> {
+        let offset_str = offset.to_string();
         let resp = self
             .client
             .get(format!("{API_BASE}/search"))
             .query(&[
                 ("q", query),
                 ("type", "track"),
-                ("limit", "25"),
-                ("market", "from_token"),
+                ("limit", "10"),
+                ("offset", offset_str.as_str()),
             ])
             .bearer_auth(&self.access_token)
             .send()
