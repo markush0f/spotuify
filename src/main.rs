@@ -15,7 +15,7 @@ use ratatui_image::protocol::Protocol;
 use reqwest::Client;
 use tokio::sync::mpsc;
 
-use crate::app::{App, AppAction, Playlist, Track};
+use crate::app::{AlbumItem, App, AppAction, ArtistItem, Playlist, Track};
 use crate::covers::CoverSlot;
 use crate::player::{PlayerEvent, SpotifyPlayer};
 use crate::spotify_api::SpotifyApi;
@@ -40,6 +40,10 @@ enum BackendEvent {
     Playlists(Vec<Playlist>),
     PlaylistTracks { playlist_idx: usize, tracks: Vec<Track> },
     SearchResults { query: String, offset: u32, tracks: Vec<Track> },
+    ArtistResults { query: String, offset: u32, artists: Vec<ArtistItem> },
+    AlbumResults { query: String, offset: u32, albums: Vec<AlbumItem> },
+    AlbumTracksLoaded(Vec<Track>),
+    ArtistDetailsLoaded { tracks: Vec<Track>, albums: Vec<AlbumItem> },
     SearchError(String),
     CoverLoaded { slot: CoverSlot, url: String, protocol: Protocol },
     Status(String),
@@ -120,6 +124,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         offset,
                         tracks,
                     } => app.apply_search_results(query, offset, tracks),
+                    BackendEvent::ArtistResults {
+                        query,
+                        offset,
+                        artists,
+                    } => app.apply_artist_results(query, offset, artists),
+                    BackendEvent::AlbumResults {
+                        query,
+                        offset,
+                        albums,
+                    } => app.apply_album_results(query, offset, albums),
+                    BackendEvent::AlbumTracksLoaded(tracks) => app.apply_album_tracks(tracks),
+                    BackendEvent::ArtistDetailsLoaded { tracks, albums } => {
+                        app.apply_artist_details(tracks, albums)
+                    }
                     BackendEvent::SearchError(msg) => app.on_search_error(msg),
                     BackendEvent::CoverLoaded {
                         slot,
@@ -315,6 +333,78 @@ fn dispatch_actions(
                     }
                 });
             }
+            AppAction::SearchArtists { query, offset } => {
+                let api = api.clone();
+                let tx = tx.clone();
+                tokio::spawn(async move {
+                    match api.search_artists_from(&query, offset).await {
+                        Ok(artists) => {
+                            let _ = tx.send(BackendEvent::ArtistResults {
+                                query,
+                                offset,
+                                artists,
+                            });
+                        }
+                        Err(e) => {
+                            let _ = tx.send(BackendEvent::SearchError(e));
+                        }
+                    }
+                });
+            }
+            AppAction::SearchAlbums { query, offset } => {
+                let api = api.clone();
+                let tx = tx.clone();
+                tokio::spawn(async move {
+                    match api.search_albums_from(&query, offset).await {
+                        Ok(albums) => {
+                            let _ = tx.send(BackendEvent::AlbumResults {
+                                query,
+                                offset,
+                                albums,
+                            });
+                        }
+                        Err(e) => {
+                            let _ = tx.send(BackendEvent::SearchError(e));
+                        }
+                    }
+                });
+            }
+            AppAction::LoadAlbum {
+                spotify_id,
+                name,
+                year,
+                cover_url,
+            } => {
+                let api = api.clone();
+                let tx = tx.clone();
+                tokio::spawn(async move {
+                    match api
+                        .fetch_album_tracks(&spotify_id, &name, &year, cover_url)
+                        .await
+                    {
+                        Ok(tracks) => {
+                            let _ = tx.send(BackendEvent::AlbumTracksLoaded(tracks));
+                        }
+                        Err(e) => {
+                            let _ = tx.send(BackendEvent::SearchError(e));
+                        }
+                    }
+                });
+            }
+            AppAction::LoadArtist { spotify_id, name } => {
+                let api = api.clone();
+                let tx = tx.clone();
+                tokio::spawn(async move {
+                    match api.fetch_artist_details(&spotify_id, &name).await {
+                        Ok((tracks, albums)) => {
+                            let _ = tx.send(BackendEvent::ArtistDetailsLoaded { tracks, albums });
+                        }
+                        Err(e) => {
+                            let _ = tx.send(BackendEvent::SearchError(e));
+                        }
+                    }
+                });
+            }
         }
     }
 }
@@ -486,6 +576,41 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.selected_track_row, 1);
+    }
+
+    #[test]
+    fn searches_artists_and_albums_and_opens_detail_views() {
+        let mut app = App::demo();
+        app.on_key(press(KeyCode::Char('/')));
+        for c in "weeknd".chars() {
+            app.on_key(press(KeyCode::Char(c)));
+        }
+        app.on_key(press(KeyCode::Enter));
+        let _ = render_to_string(&mut app, 120, 35);
+
+        // Switch to Artists tab (2) and open first artist
+        app.on_key(press(KeyCode::Char('2')));
+        assert!(!app.search_artists.is_empty());
+        let out = render_to_string(&mut app, 120, 35);
+        assert!(out.contains("Artistas"));
+        assert!(out.contains("The Weeknd"));
+
+        app.open_artist(0);
+        assert!(app.detail_view.is_some());
+        let detail_out = render_to_string(&mut app, 120, 35);
+        assert!(detail_out.contains("ARTISTA"));
+        assert!(detail_out.contains("Volver"));
+
+        // Switch to Artist's Albums tab and open first album
+        app.detail_show_albums = true;
+        assert!(!app.visible_albums().is_empty());
+        app.open_album(0);
+        let album_out = render_to_string(&mut app, 120, 35);
+        assert!(album_out.contains("ÁLBUM"));
+
+        // Esc returns from detail view back to search
+        app.on_key(press(KeyCode::Esc));
+        assert!(app.detail_view.is_none());
     }
 
     #[test]

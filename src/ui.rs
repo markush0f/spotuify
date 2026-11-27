@@ -7,7 +7,9 @@ use ratatui::widgets::{
 };
 use ratatui_image::Image;
 
-use crate::app::{App, Focus, SPOTIFY_GREEN, format_mm_ss, format_total_duration};
+use crate::app::{
+    App, DetailKind, Focus, SPOTIFY_GREEN, SearchTab, format_mm_ss, format_total_duration,
+};
 use crate::player_icons::{
     HEADER_ICON_COLS, HEADER_ICON_ROWS, HEADER_NAV_COLS, HEADER_SEARCH_ICON_COLS,
     HEADER_SEARCH_ICON_ROWS, SIDEBAR_ICON_COLS, SIDEBAR_ICON_ROWS, TRANSPORT_COLS, TRANSPORT_ROWS,
@@ -687,13 +689,320 @@ fn draw_main(frame: &mut Frame, area: Rect, app: &mut App) {
     let inner = outer.inner(area);
     frame.render_widget(outer, area);
 
-    let [banner, tracks_area] = inner.layout(&Layout::vertical([
-        Constraint::Length(8),
-        Constraint::Fill(1),
-    ]));
+    let show_bar = app.is_search_mode() || app.detail_view.is_some();
+    if show_bar {
+        let [banner, tab_bar, content_area] = inner.layout(&Layout::vertical([
+            Constraint::Length(8),
+            Constraint::Length(2),
+            Constraint::Fill(1),
+        ]));
+        draw_playlist_banner(frame, banner, app);
+        draw_mode_tabs(frame, tab_bar, app);
+        if app.showing_artists_list() {
+            draw_artists_table(frame, content_area, app);
+        } else if app.showing_albums_list() {
+            draw_albums_table(frame, content_area, app);
+        } else {
+            draw_track_table(frame, content_area, app);
+        }
+    } else {
+        let [banner, tracks_area] = inner.layout(&Layout::vertical([
+            Constraint::Length(8),
+            Constraint::Fill(1),
+        ]));
+        draw_playlist_banner(frame, banner, app);
+        draw_track_table(frame, tracks_area, app);
+    }
+}
 
-    draw_playlist_banner(frame, banner, app);
-    draw_track_table(frame, tracks_area, app);
+fn draw_mode_tabs(frame: &mut Frame, area: Rect, app: &mut App) {
+    if area.height < 2 || area.width < 12 {
+        return;
+    }
+    let [row_area, div_area] = area.layout(&Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ]));
+    frame.render_widget(Block::new().style(Style::new().bg(BG_PANEL)), area);
+
+    let pad_x = row_area.x.saturating_add(2);
+    let max_x = row_area.x + row_area.width.saturating_sub(2);
+    let mut cur_x = pad_x;
+
+    if let Some(ref d) = app.detail_view {
+        // Back button (" ← Volver ")
+        let back_lbl = " ← Volver ";
+        let back_w = back_lbl.chars().count() as u16;
+        if cur_x + back_w <= max_x {
+            let r = Rect {
+                x: cur_x,
+                y: row_area.y,
+                width: back_w,
+                height: 1,
+            };
+            app.hit_map.detail_back_btn = Some(r);
+            frame.render_widget(
+                Paragraph::new(Span::styled(
+                    back_lbl,
+                    Style::new().bg(Color::Rgb(34, 34, 34)).fg(TEXT_PRIMARY),
+                )),
+                r,
+            );
+            cur_x += back_w + 2;
+        }
+
+        if d.kind == DetailKind::Artist {
+            let tabs = [
+                (" Canciones ", false),
+                (" Álbumes ", true),
+            ];
+            for (lbl, is_albums) in tabs {
+                let w = lbl.chars().count() as u16;
+                if cur_x + w > max_x {
+                    break;
+                }
+                let active = app.detail_show_albums == is_albums;
+                let style = if active {
+                    Style::new().bg(SPOTIFY_GREEN).fg(BG_CANVAS).bold()
+                } else {
+                    Style::new().bg(Color::Rgb(34, 34, 34)).fg(TEXT_SECONDARY)
+                };
+                let r = Rect {
+                    x: cur_x,
+                    y: row_area.y,
+                    width: w,
+                    height: 1,
+                };
+                app.hit_map.detail_tabs.push((r, is_albums));
+                frame.render_widget(Paragraph::new(Span::styled(lbl, style)), r);
+                cur_x += w + 1;
+            }
+        }
+    } else {
+        let tabs = [
+            (" Canciones ", SearchTab::Tracks),
+            (" Artistas ", SearchTab::Artists),
+            (" Álbumes ", SearchTab::Albums),
+        ];
+        for (lbl, tab) in tabs {
+            let w = lbl.chars().count() as u16;
+            if cur_x + w > max_x {
+                break;
+            }
+            let active = app.search_tab == tab;
+            let style = if active {
+                Style::new().bg(SPOTIFY_GREEN).fg(BG_CANVAS).bold()
+            } else {
+                Style::new().bg(Color::Rgb(34, 34, 34)).fg(TEXT_SECONDARY)
+            };
+            let r = Rect {
+                x: cur_x,
+                y: row_area.y,
+                width: w,
+                height: 1,
+            };
+            app.hit_map.search_tabs.push((r, tab));
+            frame.render_widget(Paragraph::new(Span::styled(lbl, style)), r);
+            cur_x += w + 1;
+        }
+    }
+
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            "─".repeat(div_area.width.saturating_sub(4) as usize),
+            Style::new().fg(Color::Rgb(34, 34, 34)),
+        ))
+        .style(Style::new().bg(BG_PANEL)),
+        Rect {
+            x: div_area.x.saturating_add(2),
+            y: div_area.y,
+            width: div_area.width.saturating_sub(4),
+            height: 1,
+        },
+    );
+}
+
+fn draw_artists_table(frame: &mut Frame, area: Rect, app: &mut App) {
+    app.hit_map.tracks_area = Some(area);
+    let table_block = Block::new()
+        .style(Style::new().bg(BG_PANEL))
+        .padding(Padding::new(2, 2, 1, 0));
+    let table_inner = table_block.inner(area);
+
+    if app.search_artists.is_empty() {
+        let msg = app
+            .status_message
+            .as_deref()
+            .unwrap_or("Sin artistas encontrados.");
+        frame.render_widget(
+            Paragraph::new(msg)
+                .block(table_block)
+                .style(Style::new().bg(BG_PANEL).fg(TEXT_SECONDARY)),
+            area,
+        );
+        return;
+    }
+
+    let header = Row::new(vec![
+        Cell::from("#"),
+        Cell::from("Artista"),
+        Cell::from("Género"),
+        Cell::from(Line::from("Abrir").alignment(Alignment::Right)),
+    ])
+    .style(
+        Style::new()
+            .fg(TEXT_MUTED)
+            .add_modifier(Modifier::UNDERLINED),
+    )
+    .bottom_margin(1);
+
+    let focused = app.focus == Focus::Tracks;
+    let total = app.search_artists.len();
+    let rows: Vec<Row> = app
+        .search_artists
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let is_sel = focused && i == app.selected_result_row;
+            let row_bg = if is_sel { BG_SELECTED } else { BG_PANEL };
+            Row::new(vec![
+                Cell::from(format!("{}", i + 1)).style(Style::new().fg(TEXT_SECONDARY)),
+                Cell::from(a.name.as_str()).style(Style::new().fg(TEXT_PRIMARY).bold()),
+                Cell::from(a.genres.as_str()).style(Style::new().fg(TEXT_SECONDARY)),
+                Cell::from(Line::from("→").alignment(Alignment::Right))
+                    .style(Style::new().fg(if is_sel { SPOTIFY_GREEN } else { TEXT_MUTED })),
+            ])
+            .style(Style::new().bg(row_bg))
+        })
+        .collect();
+
+    let col_constraints = [
+        Constraint::Length(3),
+        Constraint::Fill(3),
+        Constraint::Fill(2),
+        Constraint::Length(6),
+    ];
+    let table = Table::new(rows, col_constraints)
+        .header(header)
+        .block(table_block)
+        .column_spacing(2);
+
+    let mut state = app.track_table_state.clone();
+    state.select(Some(app.selected_result_row));
+    frame.render_stateful_widget(table, area, &mut state);
+    let offset = state.offset();
+    app.track_table_state = state;
+
+    let rows_start_y = table_inner.y.saturating_add(2);
+    let rows_avail_h = table_inner.height.saturating_sub(2);
+    for i in 0..rows_avail_h as usize {
+        let idx = offset + i;
+        if idx >= total {
+            break;
+        }
+        app.hit_map.result_rows.push((
+            Rect {
+                x: table_inner.x,
+                y: rows_start_y + i as u16,
+                width: table_inner.width,
+                height: 1,
+            },
+            idx,
+        ));
+    }
+}
+
+fn draw_albums_table(frame: &mut Frame, area: Rect, app: &mut App) {
+    app.hit_map.tracks_area = Some(area);
+    let table_block = Block::new()
+        .style(Style::new().bg(BG_PANEL))
+        .padding(Padding::new(2, 2, 1, 0));
+    let table_inner = table_block.inner(area);
+
+    let albums = app.visible_albums();
+    if albums.is_empty() {
+        let msg = app
+            .status_message
+            .as_deref()
+            .unwrap_or("Sin álbumes encontrados.");
+        frame.render_widget(
+            Paragraph::new(msg)
+                .block(table_block)
+                .style(Style::new().bg(BG_PANEL).fg(TEXT_SECONDARY)),
+            area,
+        );
+        return;
+    }
+
+    let header = Row::new(vec![
+        Cell::from("#"),
+        Cell::from("Álbum"),
+        Cell::from("Artista"),
+        Cell::from("Año"),
+        Cell::from(Line::from("Pistas").alignment(Alignment::Right)),
+    ])
+    .style(
+        Style::new()
+            .fg(TEXT_MUTED)
+            .add_modifier(Modifier::UNDERLINED),
+    )
+    .bottom_margin(1);
+
+    let focused = app.focus == Focus::Tracks;
+    let total = albums.len();
+    let rows: Vec<Row> = albums
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let is_sel = focused && i == app.selected_result_row;
+            let row_bg = if is_sel { BG_SELECTED } else { BG_PANEL };
+            Row::new(vec![
+                Cell::from(format!("{}", i + 1)).style(Style::new().fg(TEXT_SECONDARY)),
+                Cell::from(a.name.as_str()).style(Style::new().fg(TEXT_PRIMARY).bold()),
+                Cell::from(a.artist.as_str()).style(Style::new().fg(TEXT_SECONDARY)),
+                Cell::from(a.year.as_str()).style(Style::new().fg(TEXT_MUTED)),
+                Cell::from(Line::from(format!("{}", a.total_tracks)).alignment(Alignment::Right))
+                    .style(Style::new().fg(TEXT_SECONDARY)),
+            ])
+            .style(Style::new().bg(row_bg))
+        })
+        .collect();
+
+    let col_constraints = [
+        Constraint::Length(3),
+        Constraint::Fill(3),
+        Constraint::Fill(2),
+        Constraint::Length(6),
+        Constraint::Length(7),
+    ];
+    let table = Table::new(rows, col_constraints)
+        .header(header)
+        .block(table_block)
+        .column_spacing(2);
+
+    let mut state = app.track_table_state.clone();
+    state.select(Some(app.selected_result_row));
+    frame.render_stateful_widget(table, area, &mut state);
+    let offset = state.offset();
+    app.track_table_state = state;
+
+    let rows_start_y = table_inner.y.saturating_add(2);
+    let rows_avail_h = table_inner.height.saturating_sub(2);
+    for i in 0..rows_avail_h as usize {
+        let idx = offset + i;
+        if idx >= total {
+            break;
+        }
+        app.hit_map.result_rows.push((
+            Rect {
+                x: table_inner.x,
+                y: rows_start_y + i as u16,
+                width: table_inner.width,
+                height: 1,
+            },
+            idx,
+        ));
+    }
 }
 
 fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
@@ -709,15 +1018,35 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
     ]));
 
     let (accent, icon, badge, title, description, owner, count) =
-        if app.search_results_ids.is_some() {
+        if let Some(ref d) = app.detail_view {
+            let (badge, icon) = match d.kind {
+                DetailKind::Album => ("ÁLBUM", "◎"),
+                DetailKind::Artist => ("ARTISTA", "♪"),
+            };
+            (
+                SPOTIFY_GREEN,
+                icon,
+                badge,
+                d.title.clone(),
+                d.subtitle.clone(),
+                d.meta.clone(),
+                d.track_ids.len(),
+            )
+        } else if app.is_search_mode() {
+            let (badge, count) = match app.search_tab {
+                SearchTab::Tracks => ("BÚSQUEDA GLOBAL · CANCIONES", app.visible_tracks().len()),
+                SearchTab::Artists => ("BÚSQUEDA GLOBAL · ARTISTAS", app.search_artists.len()),
+                SearchTab::Albums => ("BÚSQUEDA GLOBAL · ÁLBUMES", app.search_albums.len()),
+            };
             (
                 SPOTIFY_GREEN,
                 "⌕",
-                "BÚSQUEDA GLOBAL EN SPOTIFY",
+                badge,
                 format!("Resultados: \"{}\"", app.search_query),
-                "Pulsa Enter en cualquier canción para reproducirla al instante".to_string(),
+                "Usa las pestañas o 1/2/3 para cambiar entre Canciones, Artistas y Álbumes"
+                    .to_string(),
                 "Spotify".to_string(),
-                app.visible_tracks().len(),
+                count,
             )
         } else if let Some(p) = app.active_playlist() {
             let count = if p.is_liked_collection {

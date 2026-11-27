@@ -18,6 +18,49 @@ pub enum Focus {
     Search,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchTab {
+    Tracks,
+    Artists,
+    Albums,
+}
+
+#[derive(Clone, Debug)]
+pub struct ArtistItem {
+    pub spotify_id: String,
+    pub name: String,
+    pub genres: String,
+    pub cover_url: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct AlbumItem {
+    pub spotify_id: String,
+    pub name: String,
+    pub artist: String,
+    pub year: String,
+    pub total_tracks: usize,
+    pub cover_url: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DetailKind {
+    Album,
+    Artist,
+}
+
+#[derive(Clone, Debug)]
+pub struct DetailView {
+    pub kind: DetailKind,
+    pub title: String,
+    pub subtitle: String,
+    pub meta: String,
+    pub cover_url: Option<String>,
+    pub track_ids: Vec<usize>,
+    pub albums: Vec<AlbumItem>,
+    pub loading: bool,
+}
+
 #[derive(Default, Debug, Clone)]
 pub struct UiHitMap {
     pub nav_back: Option<Rect>,
@@ -32,10 +75,15 @@ pub struct UiHitMap {
     pub banner_play_btn: Option<Rect>,
     pub banner_heart_btn: Option<Rect>,
 
+    pub search_tabs: Vec<(Rect, SearchTab)>,
+    pub detail_tabs: Vec<(Rect, bool)>,
+    pub detail_back_btn: Option<Rect>,
+
     pub tracks_area: Option<Rect>,
     pub track_rows: Vec<(Rect, usize)>,
     pub track_play_cells: Vec<(Rect, usize)>,
     pub track_heart_cells: Vec<(Rect, usize)>,
+    pub result_rows: Vec<(Rect, usize)>,
 
     pub queue_items: Vec<(Rect, usize)>,
     pub now_playing_heart: Option<Rect>,
@@ -120,6 +168,24 @@ pub enum AppAction {
         query: String,
         offset: u32,
     },
+    SearchArtists {
+        query: String,
+        offset: u32,
+    },
+    SearchAlbums {
+        query: String,
+        offset: u32,
+    },
+    LoadAlbum {
+        spotify_id: String,
+        name: String,
+        year: String,
+        cover_url: Option<String>,
+    },
+    LoadArtist {
+        spotify_id: String,
+        name: String,
+    },
 }
 
 pub struct App {
@@ -142,12 +208,26 @@ pub struct App {
     pub volume: u8,
     pub muted: bool,
     pub search_query: String,
+    pub search_tab: SearchTab,
     pub search_results_ids: Option<Vec<usize>>,
+    pub search_artists: Vec<ArtistItem>,
+    pub search_albums: Vec<AlbumItem>,
+    pub selected_result_row: usize,
+    pub detail_view: Option<DetailView>,
+    pub detail_show_albums: bool,
     search_debounce_secs: Option<f64>,
     last_dispatched_search: String,
+    last_artists_query: String,
+    last_albums_query: String,
     search_next_offset: u32,
     search_has_more: bool,
     search_loading_more: bool,
+    artists_next_offset: u32,
+    artists_has_more: bool,
+    artists_loading_more: bool,
+    albums_next_offset: u32,
+    albums_has_more: bool,
+    albums_loading_more: bool,
     pub should_quit: bool,
     pending_actions: Vec<AppAction>,
     banner_covers: HashMap<String, Protocol>,
@@ -183,12 +263,26 @@ impl App {
             volume: 75,
             muted: false,
             search_query: String::new(),
+            search_tab: SearchTab::Tracks,
             search_results_ids: None,
+            search_artists: vec![],
+            search_albums: vec![],
+            selected_result_row: 0,
+            detail_view: None,
+            detail_show_albums: false,
             search_debounce_secs: None,
             last_dispatched_search: String::new(),
+            last_artists_query: String::new(),
+            last_albums_query: String::new(),
             search_next_offset: 0,
             search_has_more: false,
             search_loading_more: false,
+            artists_next_offset: 0,
+            artists_has_more: false,
+            artists_loading_more: false,
+            albums_next_offset: 0,
+            albums_has_more: false,
+            albums_loading_more: false,
             should_quit: false,
             pending_actions: vec![],
             banner_covers: HashMap::new(),
@@ -224,12 +318,26 @@ impl App {
             volume: 70,
             muted: false,
             search_query: String::new(),
+            search_tab: SearchTab::Tracks,
             search_results_ids: None,
+            search_artists: vec![],
+            search_albums: vec![],
+            selected_result_row: 0,
+            detail_view: None,
+            detail_show_albums: false,
             search_debounce_secs: None,
             last_dispatched_search: String::new(),
+            last_artists_query: String::new(),
+            last_albums_query: String::new(),
             search_next_offset: 0,
             search_has_more: false,
             search_loading_more: false,
+            artists_next_offset: 0,
+            artists_has_more: false,
+            artists_loading_more: false,
+            albums_next_offset: 0,
+            albums_has_more: false,
+            albums_loading_more: false,
             should_quit: false,
             pending_actions: vec![],
             banner_covers: HashMap::new(),
@@ -440,7 +548,305 @@ impl App {
 
     pub fn on_search_error(&mut self, msg: String) {
         self.search_loading_more = false;
+        self.artists_loading_more = false;
+        self.albums_loading_more = false;
+        if let Some(ref mut d) = self.detail_view {
+            d.loading = false;
+        }
         self.status_message = Some(msg);
+    }
+
+    pub fn apply_artist_results(&mut self, query: String, offset: u32, incoming: Vec<ArtistItem>) {
+        if !self.search_query.trim().eq_ignore_ascii_case(query.trim()) {
+            return;
+        }
+        self.artists_loading_more = false;
+        let fetched = incoming.len();
+        if offset == 0 {
+            self.search_artists = incoming;
+            self.selected_result_row = 0;
+        } else {
+            for a in incoming {
+                if !self.search_artists.iter().any(|x| x.spotify_id == a.spotify_id) {
+                    self.search_artists.push(a);
+                }
+            }
+        }
+        self.artists_next_offset = offset.saturating_add(20);
+        self.artists_has_more = fetched >= 10 && self.artists_next_offset < 1000;
+        self.status_message = Some(format!("{} artistas encontrados", self.search_artists.len()));
+    }
+
+    pub fn apply_album_results(&mut self, query: String, offset: u32, incoming: Vec<AlbumItem>) {
+        if !self.search_query.trim().eq_ignore_ascii_case(query.trim()) {
+            return;
+        }
+        self.albums_loading_more = false;
+        let fetched = incoming.len();
+        if offset == 0 {
+            self.search_albums = incoming;
+            self.selected_result_row = 0;
+        } else {
+            for a in incoming {
+                if !self.search_albums.iter().any(|x| x.spotify_id == a.spotify_id) {
+                    self.search_albums.push(a);
+                }
+            }
+        }
+        self.albums_next_offset = offset.saturating_add(20);
+        self.albums_has_more = fetched >= 10 && self.albums_next_offset < 1000;
+        self.status_message = Some(format!("{} álbumes encontrados", self.search_albums.len()));
+    }
+
+    pub fn apply_album_tracks(&mut self, incoming: Vec<Track>) {
+        let mut ids = Vec::with_capacity(incoming.len());
+        for t in incoming {
+            ids.push(self.upsert_track(t));
+        }
+        let count = ids.len();
+        if let Some(ref mut d) = self.detail_view {
+            if d.kind == DetailKind::Album {
+                d.track_ids = ids;
+                d.loading = false;
+                self.selected_track_row = 0;
+                self.status_message = Some(format!("{} ({count} canciones)", d.title));
+            }
+        }
+    }
+
+    pub fn apply_artist_details(&mut self, incoming_tracks: Vec<Track>, incoming_albums: Vec<AlbumItem>) {
+        let mut ids = Vec::with_capacity(incoming_tracks.len());
+        for t in incoming_tracks {
+            ids.push(self.upsert_track(t));
+        }
+        let t_count = ids.len();
+        let a_count = incoming_albums.len();
+        if let Some(ref mut d) = self.detail_view {
+            if d.kind == DetailKind::Artist {
+                d.track_ids = ids;
+                d.albums = incoming_albums;
+                d.loading = false;
+                self.selected_track_row = 0;
+                self.status_message = Some(format!(
+                    "{} ({t_count} canciones · {a_count} álbumes)",
+                    d.title
+                ));
+            }
+        }
+    }
+
+    pub fn is_search_mode(&self) -> bool {
+        self.detail_view.is_none()
+            && (!self.search_query.is_empty()
+                || self.search_results_ids.is_some()
+                || !self.search_artists.is_empty()
+                || !self.search_albums.is_empty())
+    }
+
+    pub fn showing_artists_list(&self) -> bool {
+        self.detail_view.is_none() && self.is_search_mode() && self.search_tab == SearchTab::Artists
+    }
+
+    pub fn showing_albums_list(&self) -> bool {
+        (self.detail_view.is_none() && self.is_search_mode() && self.search_tab == SearchTab::Albums)
+            || (self
+                .detail_view
+                .as_ref()
+                .is_some_and(|d| d.kind == DetailKind::Artist)
+                && self.detail_show_albums)
+    }
+
+    pub fn visible_albums(&self) -> &[AlbumItem] {
+        if let Some(ref d) = self.detail_view {
+            if d.kind == DetailKind::Artist && self.detail_show_albums {
+                return &d.albums;
+            }
+        }
+        &self.search_albums
+    }
+
+    pub fn set_search_tab(&mut self, tab: SearchTab) {
+        self.search_tab = tab;
+        self.selected_result_row = 0;
+        let q = self.search_query.trim().to_string();
+        if q.is_empty() {
+            return;
+        }
+        if self.demo_mode {
+            self.populate_demo_search_tab(&q, tab);
+            return;
+        }
+        match tab {
+            SearchTab::Tracks => {
+                if !q.eq_ignore_ascii_case(&self.last_dispatched_search) {
+                    self.start_global_search(q);
+                }
+            }
+            SearchTab::Artists => {
+                if !q.eq_ignore_ascii_case(&self.last_artists_query) {
+                    self.start_artist_search(q);
+                }
+            }
+            SearchTab::Albums => {
+                if !q.eq_ignore_ascii_case(&self.last_albums_query) {
+                    self.start_album_search(q);
+                }
+            }
+        }
+    }
+
+    fn populate_demo_search_tab(&mut self, query: &str, tab: SearchTab) {
+        let q = query.to_lowercase();
+        match tab {
+            SearchTab::Tracks => {}
+            SearchTab::Artists => {
+                let mut seen = HashSet::new();
+                self.search_artists = self
+                    .tracks
+                    .iter()
+                    .filter(|t| t.artist.to_lowercase().contains(&q) || t.title.to_lowercase().contains(&q))
+                    .filter(|t| seen.insert(t.artist.clone()))
+                    .map(|t| ArtistItem {
+                        spotify_id: format!("demo_artist_{}", t.id),
+                        name: t.artist.clone(),
+                        genres: "Demo".to_string(),
+                        cover_url: t.cover_url.clone(),
+                    })
+                    .collect();
+            }
+            SearchTab::Albums => {
+                let mut seen = HashSet::new();
+                self.search_albums = self
+                    .tracks
+                    .iter()
+                    .filter(|t| {
+                        t.album.to_lowercase().contains(&q)
+                            || t.artist.to_lowercase().contains(&q)
+                            || t.title.to_lowercase().contains(&q)
+                    })
+                    .filter(|t| seen.insert(t.album.clone()))
+                    .map(|t| {
+                        let count = self.tracks.iter().filter(|x| x.album == t.album).count();
+                        AlbumItem {
+                            spotify_id: format!("demo_album_{}", t.id),
+                            name: t.album.clone(),
+                            artist: t.artist.clone(),
+                            year: t.year.clone(),
+                            total_tracks: count,
+                            cover_url: t.cover_url.clone(),
+                        }
+                    })
+                    .collect();
+            }
+        }
+    }
+
+    pub fn open_artist(&mut self, idx: usize) {
+        let Some(artist) = self.search_artists.get(idx).cloned() else {
+            return;
+        };
+        self.detail_show_albums = false;
+        self.selected_track_row = 0;
+        self.selected_result_row = 0;
+        self.focus = Focus::Tracks;
+
+        if self.demo_mode {
+            let track_ids: Vec<usize> = self
+                .tracks
+                .iter()
+                .filter(|t| t.artist == artist.name)
+                .map(|t| t.id)
+                .collect();
+            let mut seen = HashSet::new();
+            let albums: Vec<AlbumItem> = self
+                .tracks
+                .iter()
+                .filter(|t| t.artist == artist.name && seen.insert(t.album.clone()))
+                .map(|t| AlbumItem {
+                    spotify_id: format!("demo_album_{}", t.id),
+                    name: t.album.clone(),
+                    artist: t.artist.clone(),
+                    year: t.year.clone(),
+                    total_tracks: self.tracks.iter().filter(|x| x.album == t.album).count(),
+                    cover_url: t.cover_url.clone(),
+                })
+                .collect();
+            self.detail_view = Some(DetailView {
+                kind: DetailKind::Artist,
+                title: artist.name,
+                subtitle: artist.genres,
+                meta: "Artista".to_string(),
+                cover_url: artist.cover_url,
+                track_ids,
+                albums,
+                loading: false,
+            });
+            return;
+        }
+
+        self.status_message = Some(format!("Cargando {}...", artist.name));
+        self.detail_view = Some(DetailView {
+            kind: DetailKind::Artist,
+            title: artist.name.clone(),
+            subtitle: artist.genres,
+            meta: "Artista".to_string(),
+            cover_url: artist.cover_url,
+            track_ids: vec![],
+            albums: vec![],
+            loading: true,
+        });
+        self.pending_actions.push(AppAction::LoadArtist {
+            spotify_id: artist.spotify_id,
+            name: artist.name,
+        });
+    }
+
+    pub fn open_album(&mut self, idx: usize) {
+        let Some(album) = self.visible_albums().get(idx).cloned() else {
+            return;
+        };
+        self.detail_show_albums = false;
+        self.selected_track_row = 0;
+        self.selected_result_row = 0;
+        self.focus = Focus::Tracks;
+
+        if self.demo_mode {
+            let track_ids: Vec<usize> = self
+                .tracks
+                .iter()
+                .filter(|t| t.album == album.name)
+                .map(|t| t.id)
+                .collect();
+            self.detail_view = Some(DetailView {
+                kind: DetailKind::Album,
+                title: album.name,
+                subtitle: album.artist,
+                meta: album.year,
+                cover_url: album.cover_url,
+                track_ids,
+                albums: vec![],
+                loading: false,
+            });
+            return;
+        }
+
+        self.status_message = Some(format!("Cargando {}...", album.name));
+        self.detail_view = Some(DetailView {
+            kind: DetailKind::Album,
+            title: album.name.clone(),
+            subtitle: album.artist,
+            meta: album.year.clone(),
+            cover_url: album.cover_url.clone(),
+            track_ids: vec![],
+            albums: vec![],
+            loading: true,
+        });
+        self.pending_actions.push(AppAction::LoadAlbum {
+            spotify_id: album.spotify_id,
+            name: album.name,
+            year: album.year,
+            cover_url: album.cover_url,
+        });
     }
 
     pub fn set_status(&mut self, msg: impl Into<String>) {
@@ -498,6 +904,25 @@ impl App {
     }
 
     fn desired_banner_cover_url(&self) -> Option<String> {
+        if let Some(ref d) = self.detail_view {
+            return d.cover_url.clone().or_else(|| {
+                self.visible_tracks()
+                    .first()
+                    .and_then(|t| t.cover_url.clone())
+            });
+        }
+        if self.showing_artists_list() {
+            return self
+                .search_artists
+                .get(self.selected_result_row)
+                .and_then(|a| a.cover_url.clone());
+        }
+        if self.showing_albums_list() {
+            return self
+                .visible_albums()
+                .get(self.selected_result_row)
+                .and_then(|a| a.cover_url.clone());
+        }
         if self.search_results_ids.is_some() {
             return self
                 .visible_tracks()
@@ -595,6 +1020,13 @@ impl App {
     }
 
     pub fn visible_tracks(&self) -> Vec<&Track> {
+        if let Some(ref d) = self.detail_view {
+            return d
+                .track_ids
+                .iter()
+                .filter_map(|&id| self.tracks.get(id))
+                .collect();
+        }
         if let Some(ref ids) = self.search_results_ids {
             return ids.iter().filter_map(|&id| self.tracks.get(id)).collect();
         }
@@ -630,12 +1062,21 @@ impl App {
             .map(|t| t.spotify_id.clone())
     }
 
-    pub fn upcoming_tracks(&self) -> Vec<&Track> {
-        let ids = if let Some(ref search_ids) = self.search_results_ids {
+    fn active_playback_ids(&self) -> Vec<usize> {
+        if let Some(ref d) = self.detail_view {
+            if !d.track_ids.is_empty() {
+                return d.track_ids.clone();
+            }
+        }
+        if let Some(ref search_ids) = self.search_results_ids {
             search_ids.clone()
         } else {
             self.playlist_track_ids(self.playing_playlist)
-        };
+        }
+    }
+
+    pub fn upcoming_tracks(&self) -> Vec<&Track> {
+        let ids = self.active_playback_ids();
         if ids.is_empty() {
             return vec![];
         }
@@ -697,13 +1138,27 @@ impl App {
         match key.code {
             KeyCode::Char('q') => self.should_quit = true,
             KeyCode::Esc => {
-                if !self.search_query.is_empty() || self.search_results_ids.is_some() {
-                    self.search_query.clear();
-                    self.search_results_ids = None;
-                    self.clamp_track_selection();
+                if self.detail_view.is_some() {
+                    self.detail_view = None;
+                    self.detail_show_albums = false;
+                } else if !self.search_query.is_empty()
+                    || self.search_results_ids.is_some()
+                    || !self.search_artists.is_empty()
+                    || !self.search_albums.is_empty()
+                {
+                    self.clear_search();
                 } else {
                     self.should_quit = true;
                 }
+            }
+            KeyCode::Char('1') if self.is_search_mode() => {
+                self.set_search_tab(SearchTab::Tracks);
+            }
+            KeyCode::Char('2') if self.is_search_mode() => {
+                self.set_search_tab(SearchTab::Artists);
+            }
+            KeyCode::Char('3') if self.is_search_mode() => {
+                self.set_search_tab(SearchTab::Albums);
             }
             KeyCode::Tab | KeyCode::BackTab => {
                 self.focus = match self.focus {
@@ -766,19 +1221,20 @@ impl App {
     fn on_search_key(&mut self, code: KeyCode) {
         match code {
             KeyCode::Esc => {
-                self.search_query.clear();
-                self.search_results_ids = None;
-                self.search_debounce_secs = None;
-                self.last_dispatched_search.clear();
+                self.clear_search();
                 self.focus = Focus::Tracks;
-                self.clamp_track_selection();
             }
             KeyCode::Enter => {
                 self.focus = Focus::Tracks;
                 self.search_debounce_secs = None;
+                self.detail_view = None;
                 let q = self.search_query.trim().to_string();
-                if !self.demo_mode && !q.is_empty() {
-                    self.start_global_search(q);
+                if !q.is_empty() {
+                    if self.demo_mode {
+                        self.populate_demo_search_tab(&q, self.search_tab);
+                    } else {
+                        self.dispatch_current_search_tab(q);
+                    }
                 }
                 self.clamp_track_selection();
             }
@@ -788,18 +1244,24 @@ impl App {
             }
             KeyCode::Backspace => {
                 self.search_query.pop();
+                self.detail_view = None;
                 if self.search_query.trim().is_empty() {
-                    self.search_results_ids = None;
-                    self.search_debounce_secs = None;
-                    self.last_dispatched_search.clear();
-                } else if !self.demo_mode && self.search_query.trim().chars().count() >= 2 {
+                    self.clear_search();
+                } else if self.demo_mode {
+                    let q = self.search_query.trim().to_string();
+                    self.populate_demo_search_tab(&q, self.search_tab);
+                } else if self.search_query.trim().chars().count() >= 2 {
                     self.search_debounce_secs = Some(0.35);
                 }
                 self.clamp_track_selection();
             }
             KeyCode::Char(c) => {
                 self.search_query.push(c);
-                if !self.demo_mode && self.search_query.trim().chars().count() >= 2 {
+                self.detail_view = None;
+                if self.demo_mode {
+                    let q = self.search_query.trim().to_string();
+                    self.populate_demo_search_tab(&q, self.search_tab);
+                } else if self.search_query.trim().chars().count() >= 2 {
                     self.search_debounce_secs = Some(0.35);
                 }
                 self.clamp_track_selection();
@@ -817,16 +1279,40 @@ impl App {
                 }
             }
             Focus::Tracks => {
-                let len = self.visible_tracks().len();
-                if len > 0 {
-                    if self.search_results_ids.is_some() && self.search_has_more {
-                        let next = (self.selected_track_row as isize + delta)
-                            .clamp(0, (len - 1) as isize) as usize;
-                        self.selected_track_row = next;
-                    } else {
-                        self.selected_track_row = wrap_step(self.selected_track_row, delta, len);
+                if self.showing_artists_list() {
+                    let len = self.search_artists.len();
+                    if len > 0 {
+                        self.selected_result_row = (self.selected_result_row as isize + delta)
+                            .clamp(0, (len - 1) as isize)
+                            as usize;
+                        self.maybe_load_more_artists();
                     }
-                    self.maybe_load_more_search();
+                } else if self.showing_albums_list() {
+                    let len = self.visible_albums().len();
+                    if len > 0 {
+                        self.selected_result_row = (self.selected_result_row as isize + delta)
+                            .clamp(0, (len - 1) as isize)
+                            as usize;
+                        if self.detail_view.is_none() {
+                            self.maybe_load_more_albums();
+                        }
+                    }
+                } else {
+                    let len = self.visible_tracks().len();
+                    if len > 0 {
+                        if self.search_results_ids.is_some()
+                            && self.detail_view.is_none()
+                            && self.search_has_more
+                        {
+                            let next = (self.selected_track_row as isize + delta)
+                                .clamp(0, (len - 1) as isize)
+                                as usize;
+                            self.selected_track_row = next;
+                        } else {
+                            self.selected_track_row = wrap_step(self.selected_track_row, delta, len);
+                        }
+                        self.maybe_load_more_search();
+                    }
                 }
             }
             Focus::Search => {}
@@ -857,6 +1343,14 @@ impl App {
                 }
             }
             Focus::Tracks => {
+                if self.showing_artists_list() {
+                    self.open_artist(self.selected_result_row);
+                    return;
+                }
+                if self.showing_albums_list() {
+                    self.open_album(self.selected_result_row);
+                    return;
+                }
                 let target = self
                     .visible_tracks()
                     .get(self.selected_track_row)
@@ -985,11 +1479,8 @@ impl App {
             if next <= 0.0 {
                 self.search_debounce_secs = None;
                 let q = self.search_query.trim().to_string();
-                if !self.demo_mode
-                    && q.chars().count() >= 2
-                    && !q.eq_ignore_ascii_case(&self.last_dispatched_search)
-                {
-                    self.start_global_search(q);
+                if !self.demo_mode && q.chars().count() >= 2 {
+                    self.dispatch_current_search_tab(q);
                 }
             } else {
                 self.search_debounce_secs = Some(next);
@@ -1032,7 +1523,11 @@ impl App {
                 } else if hit.volume_area.is_some_and(|r| rect_contains(r, col, row)) {
                     self.set_volume_level((self.volume + 5).min(100));
                 } else if hit.tracks_area.is_some_and(|r| rect_contains(r, col, row)) {
-                    self.selected_track_row = self.selected_track_row.saturating_sub(1);
+                    if self.showing_artists_list() || self.showing_albums_list() {
+                        self.selected_result_row = self.selected_result_row.saturating_sub(1);
+                    } else {
+                        self.selected_track_row = self.selected_track_row.saturating_sub(1);
+                    }
                 }
             }
             MouseEventKind::ScrollDown => {
@@ -1044,10 +1539,26 @@ impl App {
                 } else if hit.volume_area.is_some_and(|r| rect_contains(r, col, row)) {
                     self.set_volume_level(self.volume.saturating_sub(5));
                 } else if hit.tracks_area.is_some_and(|r| rect_contains(r, col, row)) {
-                    let len = self.visible_tracks().len();
-                    if len > 0 {
-                        self.selected_track_row = (self.selected_track_row + 1).min(len - 1);
-                        self.maybe_load_more_search();
+                    if self.showing_artists_list() {
+                        let len = self.search_artists.len();
+                        if len > 0 {
+                            self.selected_result_row = (self.selected_result_row + 1).min(len - 1);
+                            self.maybe_load_more_artists();
+                        }
+                    } else if self.showing_albums_list() {
+                        let len = self.visible_albums().len();
+                        if len > 0 {
+                            self.selected_result_row = (self.selected_result_row + 1).min(len - 1);
+                            if self.detail_view.is_none() {
+                                self.maybe_load_more_albums();
+                            }
+                        }
+                    } else {
+                        let len = self.visible_tracks().len();
+                        if len > 0 {
+                            self.selected_track_row = (self.selected_track_row + 1).min(len - 1);
+                            self.maybe_load_more_search();
+                        }
                     }
                 }
             }
@@ -1105,19 +1616,18 @@ impl App {
 
                 // Header: Home button
                 if hit.home_btn.is_some_and(|r| rect_contains(r, col, row)) {
-                    self.search_query.clear();
-                    self.search_results_ids = None;
+                    self.clear_search();
                     self.focus = Focus::Tracks;
-                    self.clamp_track_selection();
                     return;
                 }
 
                 // Header: Nav back / forward chevrons
                 if hit.nav_back.is_some_and(|r| rect_contains(r, col, row)) {
-                    if !self.search_query.is_empty() || self.search_results_ids.is_some() {
-                        self.search_query.clear();
-                        self.search_results_ids = None;
-                        self.clamp_track_selection();
+                    if self.detail_view.is_some() {
+                        self.detail_view = None;
+                        self.detail_show_albums = false;
+                    } else if self.is_search_mode() {
+                        self.clear_search();
                     } else if !self.playlists.is_empty() {
                         let prev = wrap_step(self.active_playlist, -1, self.playlists.len());
                         self.select_and_activate_playlist(prev);
@@ -1156,6 +1666,39 @@ impl App {
                 if hit.banner_heart_btn.is_some_and(|r| rect_contains(r, col, row)) {
                     self.toggle_like_selected();
                     return;
+                }
+
+                // Search tabs (Canciones / Artistas / Álbumes) & Detail tabs / Back button
+                if hit.detail_back_btn.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.detail_view = None;
+                    self.detail_show_albums = false;
+                    return;
+                }
+                for (r, tab) in hit.search_tabs {
+                    if rect_contains(r, col, row) {
+                        self.set_search_tab(tab);
+                        return;
+                    }
+                }
+                for (r, show_albums) in hit.detail_tabs {
+                    if rect_contains(r, col, row) {
+                        self.detail_show_albums = show_albums;
+                        self.selected_result_row = 0;
+                        return;
+                    }
+                }
+                // Artist / Album result rows: click opens directly
+                for (r, row_idx) in hit.result_rows {
+                    if rect_contains(r, col, row) {
+                        self.focus = Focus::Tracks;
+                        self.selected_result_row = row_idx;
+                        if self.showing_artists_list() {
+                            self.open_artist(row_idx);
+                        } else if self.showing_albums_list() {
+                            self.open_album(row_idx);
+                        }
+                        return;
+                    }
                 }
 
                 // Track table: heart column toggles like immediately
@@ -1324,8 +1867,7 @@ impl App {
         self.selected_playlist = playlist_idx;
         self.active_playlist = playlist_idx;
         self.selected_track_row = 0;
-        self.search_query.clear();
-        self.search_results_ids = None;
+        self.clear_search();
         self.focus = Focus::Tracks;
 
         if let Some(p) = self.playlists.get(self.active_playlist) {
@@ -1350,6 +1892,47 @@ impl App {
             .push(AppAction::SeekMs((self.elapsed_secs * 1000.0) as u32));
     }
 
+    fn clear_search(&mut self) {
+        self.search_query.clear();
+        self.search_results_ids = None;
+        self.search_artists.clear();
+        self.search_albums.clear();
+        self.detail_view = None;
+        self.detail_show_albums = false;
+        self.search_debounce_secs = None;
+        self.last_dispatched_search.clear();
+        self.last_artists_query.clear();
+        self.last_albums_query.clear();
+        self.search_has_more = false;
+        self.artists_has_more = false;
+        self.albums_has_more = false;
+        self.search_loading_more = false;
+        self.artists_loading_more = false;
+        self.albums_loading_more = false;
+        self.selected_result_row = 0;
+        self.clamp_track_selection();
+    }
+
+    fn dispatch_current_search_tab(&mut self, query: String) {
+        match self.search_tab {
+            SearchTab::Tracks => {
+                if !query.eq_ignore_ascii_case(&self.last_dispatched_search) {
+                    self.start_global_search(query);
+                }
+            }
+            SearchTab::Artists => {
+                if !query.eq_ignore_ascii_case(&self.last_artists_query) {
+                    self.start_artist_search(query);
+                }
+            }
+            SearchTab::Albums => {
+                if !query.eq_ignore_ascii_case(&self.last_albums_query) {
+                    self.start_album_search(query);
+                }
+            }
+        }
+    }
+
     fn start_global_search(&mut self, query: String) {
         self.last_dispatched_search = query.clone();
         self.search_next_offset = 0;
@@ -1358,6 +1941,60 @@ impl App {
         self.status_message = Some(format!("Buscando \"{query}\" en Spotify..."));
         self.pending_actions
             .push(AppAction::SearchGlobal { query, offset: 0 });
+    }
+
+    fn start_artist_search(&mut self, query: String) {
+        self.last_artists_query = query.clone();
+        self.artists_next_offset = 0;
+        self.artists_has_more = false;
+        self.artists_loading_more = true;
+        self.status_message = Some(format!("Buscando artistas \"{query}\"..."));
+        self.pending_actions
+            .push(AppAction::SearchArtists { query, offset: 0 });
+    }
+
+    fn start_album_search(&mut self, query: String) {
+        self.last_albums_query = query.clone();
+        self.albums_next_offset = 0;
+        self.albums_has_more = false;
+        self.albums_loading_more = true;
+        self.status_message = Some(format!("Buscando álbumes \"{query}\"..."));
+        self.pending_actions
+            .push(AppAction::SearchAlbums { query, offset: 0 });
+    }
+
+    fn maybe_load_more_artists(&mut self) {
+        if self.demo_mode || !self.artists_has_more || self.artists_loading_more {
+            return;
+        }
+        if self.selected_result_row.saturating_add(6) >= self.search_artists.len() {
+            let q = self.search_query.trim().to_string();
+            if !q.is_empty() {
+                self.artists_loading_more = true;
+                self.status_message = Some("Cargando más artistas...".to_string());
+                self.pending_actions.push(AppAction::SearchArtists {
+                    query: q,
+                    offset: self.artists_next_offset,
+                });
+            }
+        }
+    }
+
+    fn maybe_load_more_albums(&mut self) {
+        if self.demo_mode || !self.albums_has_more || self.albums_loading_more {
+            return;
+        }
+        if self.selected_result_row.saturating_add(6) >= self.search_albums.len() {
+            let q = self.search_query.trim().to_string();
+            if !q.is_empty() {
+                self.albums_loading_more = true;
+                self.status_message = Some("Cargando más álbumes...".to_string());
+                self.pending_actions.push(AppAction::SearchAlbums {
+                    query: q,
+                    offset: self.albums_next_offset,
+                });
+            }
+        }
     }
 
     fn maybe_load_more_search(&mut self) {
