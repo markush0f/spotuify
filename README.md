@@ -71,6 +71,10 @@ cargo run
 # Run in offline demo mode (no login or API required)
 cargo run -- --demo
 
+# Run with a specific language (defaults to English: en | es)
+cargo run -- --lang es
+SPOTUIFY_LANG=es cargo run -- --demo
+
 # Log out and clear cached session
 cargo run -- --logout
 
@@ -112,14 +116,28 @@ cargo build --profile dist
 
 ```text
 src/
-├── main.rs          # Event loop (keyboard, mouse, audio events, async API)
-├── app.rs           # Application state, actions, hit-testing, and pagination
-├── ui.rs            # TUI layout and rendering with ratatui + ratatui-image
-├── player.rs        # librespot audio engine (320 kbps, normalisation, PipeWire f32)
-├── player_icons.rs  # Anti-aliased vector icon renderer and embedded app logo
-├── spotify_api.rs   # Spotify Web API client (2026 Dev Mode) + librespot-metadata
-├── covers.rs        # Async cover art download, disk cache, and Lanczos3 encoding
-└── auth.rs          # OAuth PKCE flow and persistent librespot session
+├── main.rs            # Event loop (keyboard, mouse, audio events, async API)
+├── app/
+│   ├── mod.rs         # Core App state, public types, playback & cover accessors
+│   ├── hit_map.rs     # Zero-allocation UiHitMap for mouse hit-testing
+│   ├── search.rs      # Global search, artists/albums, detail views & pagination
+│   ├── input.rs       # Keyboard navigation & shortcuts
+│   ├── mouse.rs       # Zero-clone mouse click, drag & scroll handling
+│   └── demo.rs        # Offline --demo data & search fixtures
+├── ui/
+│   ├── mod.rs         # Theme palette, draw() orchestrator & shared helpers
+│   ├── header.rs      # Unified top bar (logo, Home, search pill, profile)
+│   ├── sidebar.rs     # Library panel, vector icon, playlist cards & scrollbar
+│   ├── banner.rs      # Playlist/artist/album hero banner & mode tabs
+│   ├── tables.rs      # Tracks, Artists, and Albums interactive tables
+│   ├── now_playing.rs # Right panel (high-res cover, metadata & Up Next queue)
+│   └── player_bar.rs  # Bottom dock (scrubber, vector controls, equalizer, volume)
+├── player.rs          # librespot audio engine (320 kbps, normalisation, PipeWire f32)
+├── player_icons.rs    # Anti-aliased vector icon renderer and embedded app logo
+├── i18n.rs            # TOML-backed localization loader (locales/en.toml, locales/es.toml)
+├── spotify_api.rs     # Spotify Web API client (2026 Dev Mode) + librespot-metadata
+├── covers.rs          # Async cover art download, disk cache, and Lanczos3 encoding
+└── auth.rs            # OAuth PKCE flow and persistent librespot session
 ```
 
 ---
