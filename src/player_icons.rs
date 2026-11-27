@@ -1,3 +1,9 @@
+//! Procedural SDF vector icons and embedded app logo encoded via `ratatui-image`.
+//!
+//! All icons are rasterized once into anti-aliased RGBA canvases matched to
+//! their surrounding panel background so they blend seamlessly across Kitty,
+//! Sixel, iTerm2, and Halfblocks terminal protocols.
+
 use image::{DynamicImage, Rgba, RgbaImage};
 use ratatui::layout::Size;
 use ratatui_image::picker::Picker;
