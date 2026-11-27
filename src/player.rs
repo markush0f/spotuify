@@ -1,7 +1,8 @@
-use std::fs::OpenOptions;
 use std::io::Write;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use librespot_core::session::Session;
 use librespot_core::spotify_uri::SpotifyUri;
@@ -14,46 +15,39 @@ use librespot_playback::mixer::{Mixer, MixerConfig};
 use librespot_playback::player::{Player, PlayerEvent as LibrespotEvent};
 use tokio::sync::mpsc;
 
-use crate::auth::config_dir;
-
 #[derive(Debug, Clone)]
 pub enum PlayerEvent {
     Loading,
     Playing { position_ms: u32 },
     Paused { position_ms: u32 },
+    TimeToPreloadNextTrack,
     EndOfTrack,
     Status(String),
     Error(String),
 }
 
-fn log_player(msg: &str) {
-    let _ = std::fs::create_dir_all(config_dir());
-    if let Ok(mut f) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(config_dir().join("player.log"))
-    {
-        let _ = writeln!(f, "{msg}");
-    }
-}
-
 pub struct SpotifyPlayer {
     player: Arc<Player>,
     mixer: SoftMixer,
+    last_preloaded_id: Option<String>,
+    play_generation: Arc<AtomicU64>,
     pub events: mpsc::UnboundedReceiver<PlayerEvent>,
 }
 
 impl SpotifyPlayer {
     pub fn new(session: Session, initial_volume: u8) -> Result<Self, String> {
-        log_player("--- SpotifyPlayer::new ---");
         let mixer = SoftMixer::open(MixerConfig::default())
             .map_err(|e| format!("No se pudo iniciar SoftMixer: {e}"))?;
         mixer.set_volume(percent_to_u16(initial_volume));
 
         let (tx, rx) = mpsc::unbounded_channel();
         let sink_tx = tx.clone();
+        let play_generation = Arc::new(AtomicU64::new(0));
 
-        let player_config = PlayerConfig::default();
+        let player_config = PlayerConfig {
+            gapless: true,
+            ..PlayerConfig::default()
+        };
         let player = Player::new(
             player_config,
             session,
@@ -62,22 +56,55 @@ impl SpotifyPlayer {
         );
 
         let mut raw_events = player.get_player_event_channel();
+        let retry_player = Arc::clone(&player);
+        let retry_gen = Arc::clone(&play_generation);
 
         tokio::spawn(async move {
+            let mut retry_uri: Option<SpotifyUri> = None;
+            let mut retry_count: u8 = 0;
+
             while let Some(ev) = raw_events.recv().await {
-                log_player(&format!("LibrespotEvent: {ev:?}"));
                 let mapped = match ev {
                     LibrespotEvent::Loading { .. } => Some(PlayerEvent::Loading),
                     LibrespotEvent::Playing { position_ms, .. } => {
+                        retry_uri = None;
+                        retry_count = 0;
                         Some(PlayerEvent::Playing { position_ms })
                     }
                     LibrespotEvent::Paused { position_ms, .. } => {
                         Some(PlayerEvent::Paused { position_ms })
                     }
-                    LibrespotEvent::EndOfTrack { .. } => Some(PlayerEvent::EndOfTrack),
-                    LibrespotEvent::Unavailable { .. } => Some(PlayerEvent::Error(
-                        "Pista no disponible en Spotify".to_string(),
-                    )),
+                    LibrespotEvent::TimeToPreloadNextTrack { .. } => {
+                        Some(PlayerEvent::TimeToPreloadNextTrack)
+                    }
+                    LibrespotEvent::EndOfTrack { .. } => {
+                        retry_uri = None;
+                        retry_count = 0;
+                        Some(PlayerEvent::EndOfTrack)
+                    }
+                    LibrespotEvent::Unavailable { track_id, .. } => {
+                        if retry_uri.as_ref() != Some(&track_id) {
+                            retry_uri = Some(track_id.clone());
+                            retry_count = 0;
+                        }
+                        if retry_count < 2 {
+                            retry_count += 1;
+                            let gen_snapshot = retry_gen.load(Ordering::Relaxed);
+                            let p = Arc::clone(&retry_player);
+                            let g = Arc::clone(&retry_gen);
+                            tokio::spawn(async move {
+                                tokio::time::sleep(Duration::from_millis(250)).await;
+                                if g.load(Ordering::Relaxed) == gen_snapshot {
+                                    p.load(track_id, true, 0);
+                                }
+                            });
+                            Some(PlayerEvent::Status("Cargando pista...".to_string()))
+                        } else {
+                            Some(PlayerEvent::Error(
+                                "Pista no disponible en Spotify".to_string(),
+                            ))
+                        }
+                    }
                     _ => None,
                 };
                 if let Some(m) = mapped {
@@ -91,17 +118,31 @@ impl SpotifyPlayer {
         Ok(Self {
             player,
             mixer,
+            last_preloaded_id: None,
+            play_generation,
             events: rx,
         })
     }
 
-    pub fn play_track(&self, spotify_id: &str) -> Result<(), String> {
+    pub fn play_track(&mut self, spotify_id: &str) -> Result<(), String> {
         let uri_str = format!("spotify:track:{spotify_id}");
-        log_player(&format!("play_track: {uri_str}"));
         let uri = SpotifyUri::from_uri(&uri_str)
             .map_err(|e| format!("URI de pista inválida ({uri_str}): {e}"))?;
+        self.play_generation.fetch_add(1, Ordering::Relaxed);
+        self.last_preloaded_id = None;
         self.player.load(uri, true, 0);
         Ok(())
+    }
+
+    pub fn preload_track(&mut self, spotify_id: &str) {
+        if self.last_preloaded_id.as_deref() == Some(spotify_id) {
+            return;
+        }
+        let uri_str = format!("spotify:track:{spotify_id}");
+        if let Ok(uri) = SpotifyUri::from_uri(&uri_str) {
+            self.player.preload(uri);
+            self.last_preloaded_id = Some(spotify_id.to_string());
+        }
     }
 
     pub fn pause(&self) {
@@ -135,7 +176,6 @@ struct PipeSink {
     child: Option<Child>,
     stdin: Option<ChildStdin>,
     backend_name: Option<&'static str>,
-    wrote_first_packet: bool,
     byte_buf: Vec<u8>,
     event_tx: mpsc::UnboundedSender<PlayerEvent>,
 }
@@ -146,7 +186,6 @@ impl PipeSink {
             child: None,
             stdin: None,
             backend_name: None,
-            wrote_first_packet: false,
             byte_buf: Vec::with_capacity(8192),
             event_tx,
         }
@@ -165,6 +204,8 @@ impl PipeSink {
                     "2",
                     "--format",
                     "s16",
+                    "--latency",
+                    "25ms",
                     "-",
                 ],
             ),
@@ -175,6 +216,7 @@ impl PipeSink {
                     "--rate=44100",
                     "--channels=2",
                     "--format=s16le",
+                    "--latency-msec=25",
                 ],
             ),
             (
@@ -197,15 +239,12 @@ impl PipeSink {
 
         Err("No se encontró pw-cat, paplay ni aplay para reproducir audio".to_string())
     }
-}
 
-impl Sink for PipeSink {
-    fn start(&mut self) -> SinkResult<()> {
+    fn ensure_started(&mut self) -> SinkResult<()> {
         if self.stdin.is_some() {
             return Ok(());
         }
         let (name, mut child) = Self::spawn_audio_process().map_err(|e| {
-            log_player(&format!("PipeSink start error: {e}"));
             let _ = self.event_tx.send(PlayerEvent::Error(e.clone()));
             SinkError::ConnectionRefused(e)
         })?;
@@ -213,36 +252,42 @@ impl Sink for PipeSink {
             .stdin
             .take()
             .ok_or_else(|| SinkError::NotConnected("stdin no disponible".to_string()))?;
-        log_player(&format!("PipeSink started using {name}"));
         let _ = self
             .event_tx
             .send(PlayerEvent::Status(format!("Audio activo ({name})")));
         self.backend_name = Some(name);
-        self.wrote_first_packet = false;
         self.stdin = Some(stdin);
         self.child = Some(child);
         Ok(())
     }
 
-    fn stop(&mut self) -> SinkResult<()> {
+    fn shutdown_child(&mut self) {
         self.stdin.take();
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
         }
-        self.wrote_first_packet = false;
+    }
+}
+
+impl Sink for PipeSink {
+    fn start(&mut self) -> SinkResult<()> {
+        self.ensure_started()
+    }
+
+    fn stop(&mut self) -> SinkResult<()> {
+        // Keep the low-latency PipeWire stream warm across track switches and pauses
+        // so the next track starts with 0ms sink startup overhead.
+        if let Some(stdin) = self.stdin.as_mut() {
+            let _ = stdin.flush();
+        }
         Ok(())
     }
 
     fn write(&mut self, packet: AudioPacket, converter: &mut Converter) -> SinkResult<()> {
-        if self.stdin.is_none() {
-            self.start()?;
-        }
-        let Some(stdin) = self.stdin.as_mut() else {
-            return Err(SinkError::NotConnected("Audio sink cerrado".to_string()));
-        };
+        self.ensure_started()?;
 
-        let res = match packet {
+        match packet {
             AudioPacket::Samples(samples) => {
                 let s16 = converter.f64_to_s16(&samples);
                 self.byte_buf.clear();
@@ -250,25 +295,35 @@ impl Sink for PipeSink {
                 for sample in s16 {
                     self.byte_buf.extend_from_slice(&sample.to_le_bytes());
                 }
-                stdin.write_all(&self.byte_buf)
             }
-            AudioPacket::Raw(bytes) => stdin.write_all(&bytes),
-        };
-
-        if let Err(e) = res {
-            let msg = format!(
-                "Error escribiendo audio ({}): {e}",
-                self.backend_name.unwrap_or("sink")
-            );
-            log_player(&msg);
-            let _ = self.event_tx.send(PlayerEvent::Error(msg.clone()));
-            let _ = self.stop();
-            return Err(SinkError::OnWrite(msg));
+            AudioPacket::Raw(bytes) => {
+                self.byte_buf.clear();
+                self.byte_buf.extend_from_slice(&bytes);
+            }
         }
 
-        if !self.wrote_first_packet {
-            self.wrote_first_packet = true;
-            log_player("PipeSink wrote first PCM audio packet");
+        let write_res = self
+            .stdin
+            .as_mut()
+            .ok_or_else(|| SinkError::NotConnected("Audio sink cerrado".to_string()))?
+            .write_all(&self.byte_buf);
+
+        if write_res.is_err() {
+            // Auto-recover once if the audio daemon restarted
+            self.shutdown_child();
+            self.ensure_started()?;
+            self.stdin
+                .as_mut()
+                .ok_or_else(|| SinkError::NotConnected("Audio sink cerrado".to_string()))?
+                .write_all(&self.byte_buf)
+                .map_err(|e| {
+                    let msg = format!(
+                        "Error escribiendo audio ({}): {e}",
+                        self.backend_name.unwrap_or("sink")
+                    );
+                    let _ = self.event_tx.send(PlayerEvent::Error(msg.clone()));
+                    SinkError::OnWrite(msg)
+                })?;
         }
         Ok(())
     }
@@ -276,7 +331,7 @@ impl Sink for PipeSink {
 
 impl Drop for PipeSink {
     fn drop(&mut self) {
-        let _ = self.stop();
+        self.shutdown_child();
     }
 }
 

@@ -208,8 +208,16 @@ async fn connect_audio_session(
     web_access_token: &str,
 ) -> Result<Session, Box<dyn std::error::Error>> {
     let cache_dir = librespot_cache_dir();
-    fs::create_dir_all(&cache_dir)?;
-    let cache = Cache::new(Some(cache_dir.clone()), None, Some(cache_dir), None).ok();
+    let audio_cache_dir = cache_dir.join("audio");
+    fs::create_dir_all(&audio_cache_dir)?;
+    const AUDIO_CACHE_LIMIT_BYTES: u64 = 512 * 1024 * 1024;
+    let cache = Cache::new(
+        Some(cache_dir),
+        None,
+        Some(audio_cache_dir),
+        Some(AUDIO_CACHE_LIMIT_BYTES),
+    )
+    .ok();
 
     let session_config = SessionConfig::default();
     let session = Session::new(session_config, cache.clone());
