@@ -3,11 +3,12 @@ use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, BorderType, Cell, LineGauge, Padding, Paragraph, Row, Table, TableState,
+    Block, BorderType, Cell, Padding, Paragraph, Row, Table, TableState,
 };
 use ratatui_image::Image;
 
 use crate::app::{App, Focus, SPOTIFY_GREEN, format_mm_ss, format_total_duration};
+use crate::player_icons::{TRANSPORT_COLS, TRANSPORT_ROWS};
 
 const BG_CANVAS: Color = Color::Rgb(0, 0, 0);
 const BG_PANEL: Color = Color::Rgb(18, 18, 18);
@@ -24,9 +25,10 @@ pub fn draw(frame: &mut Frame, app: &App) {
     let area = frame.area();
     frame.render_widget(Block::new().style(Style::new().bg(BG_CANVAS)), area);
 
+    let player_height = if area.height >= 20 { 6 } else { 4 };
     let [body, player] = area.layout(&Layout::vertical([
         Constraint::Fill(1),
-        Constraint::Length(5),
+        Constraint::Length(player_height),
     ]));
 
     let sidebar_width = if body.width >= 76 { 30 } else { 22 };
@@ -738,114 +740,448 @@ fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(queue_lines).block(queue_block), queue_area);
 }
 
+const BG_DOCK: Color = Color::Rgb(13, 13, 13);
+const PROGRESS_GLOW: Color = Color::Rgb(92, 236, 142);
+const PROGRESS_TRACK: Color = Color::Rgb(42, 42, 42);
+
 fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
-    let bar_block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::new().fg(BORDER_SUBTLE).bg(BG_CANVAS))
-        .style(Style::new().bg(BG_CANVAS))
-        .padding(Padding::horizontal(1));
-    let inner = bar_block.inner(area);
-    frame.render_widget(bar_block, area);
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
 
-    let [left, center, right] = inner.layout(&Layout::horizontal([
-        Constraint::Percentage(28),
-        Constraint::Percentage(44),
-        Constraint::Percentage(28),
-    ]));
-
-    let now_playing = if let Some(track) = app.playing_track() {
-        vec![
-            Line::from(vec![
-                Span::styled("♫ ", Style::new().fg(SPOTIFY_GREEN).bold()),
-                Span::styled(format!("{} ", track.title), Style::new().fg(TEXT_PRIMARY).bold()),
-                Span::styled(
-                    if track.liked { "♥" } else { "♡" },
-                    Style::new().fg(if track.liked { SPOTIFY_GREEN } else { TEXT_MUTED }),
-                ),
-            ]),
-            Line::from(Span::styled(
-                format!("  {}", track.artist),
-                Style::new().fg(TEXT_SECONDARY),
-            )),
-        ]
+    let spacious = area.height >= 6;
+    let (scrubber_row, time_row, main_area, footer_row) = if spacious {
+        let [scrubber, times, main, _pad, footer] = area.layout(&Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Length(2),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ]));
+        frame.render_widget(
+            Block::new().style(Style::new().bg(BG_DOCK)),
+            Rect {
+                x: area.x,
+                y: times.y,
+                width: area.width,
+                height: 4,
+            },
+        );
+        frame.render_widget(Block::new().style(Style::new().bg(BG_CANVAS)), footer);
+        (scrubber, Some(times), main, Some(footer))
     } else {
-        vec![Line::from(Span::styled(
-            "Selecciona una canción y pulsa Enter",
-            Style::new().fg(TEXT_MUTED),
-        ))]
+        let [scrubber, main, footer] = area.layout(&Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(2),
+            Constraint::Length(1),
+        ]));
+        frame.render_widget(Block::new().style(Style::new().bg(BG_DOCK)), main);
+        frame.render_widget(Block::new().style(Style::new().bg(BG_CANVAS)), footer);
+        (scrubber, None, main, Some(footer))
     };
-    frame.render_widget(
-        Paragraph::new(now_playing).style(Style::new().bg(BG_CANVAS)),
-        left,
-    );
 
-    let [controls_area, progress_area] = center.layout(&Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(2),
-    ]));
-
-    let play_symbol = if app.is_playing { " ⏸ " } else { " ▶ " };
-    let shuffle_color = if app.shuffle { SPOTIFY_GREEN } else { TEXT_MUTED };
-    let repeat_color = if app.repeat { SPOTIFY_GREEN } else { TEXT_MUTED };
-
-    let controls = Line::from(vec![
-        Span::styled("⇄   ", Style::new().fg(shuffle_color)),
-        Span::styled("⏮   ", Style::new().fg(TEXT_SECONDARY)),
-        Span::styled(play_symbol, Style::new().bg(TEXT_PRIMARY).fg(BG_CANVAS).bold()),
-        Span::styled("   ⏭", Style::new().fg(TEXT_SECONDARY)),
-        Span::styled("   ↻", Style::new().fg(repeat_color)),
-    ]);
-    frame.render_widget(
-        Paragraph::new(controls)
-            .alignment(Alignment::Center)
-            .style(Style::new().bg(BG_CANVAS)),
-        controls_area,
-    );
-
+    // --- Row 0: Full-width edge-to-edge progress scrubber ---
     let duration = app.playing_track().map(|t| t.duration_secs).unwrap_or(0);
     let ratio = if duration > 0 {
         (app.elapsed_secs / duration as f64).clamp(0.0, 1.0)
     } else {
         0.0
     };
-    let label = format!(
-        "{} / {}",
-        format_mm_ss(app.elapsed_secs as u64),
-        format_mm_ss(duration)
-    );
-    let gauge = LineGauge::default()
-        .ratio(ratio)
-        .filled_style(Style::new().fg(SPOTIFY_GREEN))
-        .unfilled_style(Style::new().fg(Color::Rgb(70, 70, 70)))
-        .label(Span::styled(label, Style::new().fg(TEXT_SECONDARY)))
-        .style(Style::new().bg(BG_CANVAS));
-    frame.render_widget(gauge, progress_area);
-
-    let effective_vol = if app.muted { 0 } else { app.volume };
-    let filled_bars = ((effective_vol as usize) * 7 + 50) / 100;
-    let empty_bars = 7usize.saturating_sub(filled_bars);
-    let vol_icon = if app.muted || app.volume == 0 {
-        "🔇 "
+    let w = scrubber_row.width as usize;
+    let scrubber_line = if w >= 4 && duration > 0 {
+        let knob_pos = ((ratio * (w - 1) as f64).round() as usize).min(w - 1);
+        let glow_len = knob_pos.min(2);
+        let solid_len = knob_pos.saturating_sub(glow_len);
+        let rem_len = w.saturating_sub(knob_pos + 1);
+        let main_color = if app.is_playing {
+            SPOTIFY_GREEN
+        } else {
+            TEXT_SECONDARY
+        };
+        let glow_color = if app.is_playing {
+            PROGRESS_GLOW
+        } else {
+            TEXT_PRIMARY
+        };
+        Line::from(vec![
+            Span::styled("━".repeat(solid_len), Style::new().fg(main_color)),
+            Span::styled("━".repeat(glow_len), Style::new().fg(glow_color)),
+            Span::styled("●", Style::new().fg(TEXT_PRIMARY)),
+            Span::styled("─".repeat(rem_len), Style::new().fg(PROGRESS_TRACK)),
+        ])
     } else {
-        "🔊 "
+        Line::from(Span::styled(
+            "─".repeat(w),
+            Style::new().fg(PROGRESS_TRACK),
+        ))
+    };
+    frame.render_widget(
+        Paragraph::new(scrubber_line).style(Style::new().bg(BG_CANVAS)),
+        scrubber_row,
+    );
+
+    // --- Row 1 (spacious): Subtle elapsed / total timestamps tucked under progress edges ---
+    let elapsed_str = format_mm_ss(app.elapsed_secs as u64);
+    let total_str = format_mm_ss(duration);
+    if let Some(t_row) = time_row {
+        if t_row.width >= 16 {
+            let [t_left, t_right] = t_row.layout(&Layout::horizontal([
+                Constraint::Percentage(50),
+                Constraint::Percentage(50),
+            ]));
+            frame.render_widget(
+                Paragraph::new(Span::styled(
+                    format!("  {elapsed_str}"),
+                    Style::new().fg(TEXT_MUTED),
+                ))
+                .style(Style::new().bg(BG_DOCK)),
+                t_left,
+            );
+            frame.render_widget(
+                Paragraph::new(Span::styled(
+                    format!("{total_str}  "),
+                    Style::new().fg(TEXT_MUTED),
+                ))
+                .alignment(Alignment::Right)
+                .style(Style::new().bg(BG_DOCK)),
+                t_right,
+            );
+        }
+    }
+
+    // --- Rows 2-3: Main 3-column dock (Left & Right on rows 2-3, Center capsule spans rows 1-3 when spacious) ---
+    let h_margin = if main_area.width >= 70 { 2 } else { 1 };
+    let dock_inner = Rect {
+        x: main_area.x + h_margin,
+        y: main_area.y,
+        width: main_area.width.saturating_sub(h_margin * 2),
+        height: main_area.height,
+    };
+    if dock_inner.width == 0 {
+        return;
+    }
+
+    let use_gfx_icons = dock_inner.width >= 56 && app.active_transport_icon().is_some();
+    let center_w = if use_gfx_icons {
+        TRANSPORT_COLS
+    } else if dock_inner.width >= 48 {
+        22
+    } else {
+        12
+    };
+    let [left, center, right] = dock_inner.layout(&Layout::horizontal([
+        Constraint::Fill(1),
+        Constraint::Length(center_w),
+        Constraint::Fill(1),
+    ]));
+
+    // Left: 4x2 cover + Track title ♥ + Artist · Album
+    let accent = app
+        .playlists
+        .get(app.playing_playlist)
+        .map(|p| p.accent)
+        .unwrap_or(SPOTIFY_GREEN);
+
+    let text_col = if left.width >= 14 {
+        let [thumb_col, _gap, text_col] = left.layout(&Layout::horizontal([
+            Constraint::Length(4),
+            Constraint::Length(2),
+            Constraint::Fill(1),
+        ]));
+        if let Some(proto) = app.active_player_cover() {
+            frame.render_widget(Image::new(proto), thumb_col);
+        } else {
+            let (tile_bg, tile_fg) = if app.playing_track().is_some() {
+                (Color::Rgb(24, 52, 34), accent)
+            } else {
+                (BG_ELEVATED, TEXT_MUTED)
+            };
+            let tile = vec![
+                Line::from(Span::styled(
+                    " ♫  ",
+                    Style::new().fg(tile_fg).bg(tile_bg).bold(),
+                )),
+                Line::from(Span::styled("    ", Style::new().bg(tile_bg))),
+            ];
+            frame.render_widget(Paragraph::new(tile), thumb_col);
+        }
+        text_col
+    } else {
+        left
     };
 
-    let right_lines = vec![
-        Line::from(vec![
-            Span::styled(vol_icon, Style::new().fg(TEXT_PRIMARY)),
-            Span::styled("━".repeat(filled_bars), Style::new().fg(SPOTIFY_GREEN)),
-            Span::styled("━".repeat(empty_bars), Style::new().fg(Color::Rgb(70, 70, 70))),
-            Span::styled(format!(" {:>3}%", effective_vol), Style::new().fg(TEXT_SECONDARY)),
-        ]),
-        Line::from(Span::styled(
-            "Tab ↑↓ ⏎ ␣ n/p / f s r +/- q",
-            Style::new().fg(TEXT_MUTED),
-        )),
-    ];
+    let text_w = text_col.width as usize;
+    let track_lines = if let Some(track) = app.playing_track() {
+        let title_max = text_w.saturating_sub(3);
+        let subtitle = if track.album.is_empty() {
+            track.artist.clone()
+        } else {
+            format!("{}  ·  {}", track.artist, track.album)
+        };
+        vec![
+            Line::from(vec![
+                Span::styled(
+                    truncate_ellipsis(&track.title, title_max),
+                    Style::new().fg(TEXT_PRIMARY).bold(),
+                ),
+                Span::raw("  "),
+                Span::styled(
+                    if track.liked { "♥" } else { "♡" },
+                    Style::new().fg(if track.liked { SPOTIFY_GREEN } else { TEXT_MUTED }),
+                ),
+            ]),
+            Line::from(Span::styled(
+                truncate_ellipsis(&subtitle, text_w),
+                Style::new().fg(TEXT_SECONDARY),
+            )),
+        ]
+    } else {
+        vec![
+            Line::from(Span::styled(
+                truncate_ellipsis("Sin reproducción", text_w),
+                Style::new().fg(TEXT_SECONDARY),
+            )),
+            Line::from(Span::styled(
+                truncate_ellipsis("Elige una pista y pulsa Enter", text_w),
+                Style::new().fg(TEXT_MUTED),
+            )),
+        ]
+    };
     frame.render_widget(
-        Paragraph::new(right_lines)
-            .alignment(Alignment::Right)
-            .style(Style::new().bg(BG_CANVAS)),
-        right,
+        Paragraph::new(track_lines).style(Style::new().bg(BG_DOCK)),
+        text_col,
     );
+
+    // Center: High-res vector-rendered Spotify transport icons (via Kitty/Sixel/iTerm2/Halfblocks)
+    // with clean Unicode fallback when no graphics protocol is active
+    let has_track = app.playing_track().is_some();
+    if use_gfx_icons {
+        if let Some(proto) = app.active_transport_icon() {
+            let img_rect = Rect {
+                x: center.x,
+                y: center.y,
+                width: center.width.min(TRANSPORT_COLS),
+                height: center.height.min(TRANSPORT_ROWS),
+            };
+            frame.render_widget(Image::new(proto), img_rect);
+        }
+    } else {
+        let [ctrl_row, sub_row] = center.layout(&Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ]));
+        let shuffle_style = if app.shuffle {
+            Style::new().fg(SPOTIFY_GREEN).bold()
+        } else {
+            Style::new().fg(TEXT_MUTED)
+        };
+        let repeat_style = if app.repeat {
+            Style::new().fg(SPOTIFY_GREEN).bold()
+        } else {
+            Style::new().fg(TEXT_MUTED)
+        };
+        let skip_style = if has_track {
+            Style::new().fg(TEXT_PRIMARY)
+        } else {
+            Style::new().fg(TEXT_MUTED)
+        };
+        let play_span = if app.is_playing {
+            Span::styled("⏸", Style::new().fg(SPOTIFY_GREEN).bold())
+        } else {
+            Span::styled("▶", Style::new().fg(TEXT_PRIMARY).bold())
+        };
+        let controls = if center.width >= 20 {
+            Line::from(vec![
+                Span::styled("⇄", shuffle_style),
+                Span::raw("   "),
+                Span::styled("⏮", skip_style),
+                Span::raw("   "),
+                play_span,
+                Span::raw("   "),
+                Span::styled("⏭", skip_style),
+                Span::raw("   "),
+                Span::styled("↻", repeat_style),
+            ])
+        } else {
+            Line::from(vec![
+                Span::styled("⏮", skip_style),
+                Span::raw("  "),
+                play_span,
+                Span::raw("  "),
+                Span::styled("⏭", skip_style),
+            ])
+        };
+        frame.render_widget(
+            Paragraph::new(controls)
+                .alignment(Alignment::Center)
+                .style(Style::new().bg(BG_DOCK)),
+            ctrl_row,
+        );
+        if !spacious && duration > 0 {
+            frame.render_widget(
+                Paragraph::new(Span::styled(
+                    format!("{elapsed_str} / {total_str}"),
+                    Style::new().fg(TEXT_MUTED),
+                ))
+                .alignment(Alignment::Center)
+                .style(Style::new().bg(BG_DOCK)),
+                sub_row,
+            );
+        }
+    }
+
+    // Right: Animated audio spectrum + volume slider (row 0) & playing context (row 1)
+    let [vol_row, ctx_row] = right.layout(&Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ]));
+
+    let effective_vol = if app.muted { 0 } else { app.volume };
+    let mut right_spans: Vec<Span> = Vec::new();
+
+    if right.width >= 28 {
+        const LEVELS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+        let animating = app.is_playing && !app.muted && has_track;
+        let vol_scale = 0.35 + 0.65 * (effective_vol as f64 / 100.0);
+        for i in 0..7usize {
+            if animating {
+                let t = app.elapsed_secs * 5.5;
+                let phase = (i as f64) * 0.95;
+                let wave = (t + phase).sin() * 0.5
+                    + (t * 1.7 - phase * 1.3).cos() * 0.3
+                    + (t * 2.9 + phase * 0.7).sin() * 0.2;
+                let idx = ((((wave + 1.0) * 0.5) * vol_scale) * 7.0).round() as usize;
+                let idx = idx.min(7);
+                let color = match idx {
+                    0..=2 => Color::Rgb(24, 130, 62),
+                    3..=5 => SPOTIFY_GREEN,
+                    _ => PROGRESS_GLOW,
+                };
+                right_spans.push(Span::styled(LEVELS[idx].to_string(), Style::new().fg(color)));
+            } else {
+                right_spans.push(Span::styled("▁", Style::new().fg(Color::Rgb(50, 50, 50))));
+            }
+        }
+        right_spans.push(Span::styled(
+            "  │  ",
+            Style::new().fg(Color::Rgb(42, 42, 42)),
+        ));
+    }
+
+    let slider_w = if right.width >= 20 {
+        10
+    } else if right.width >= 12 {
+        6
+    } else {
+        0
+    };
+    if slider_w > 0 {
+        let filled = ((effective_vol as usize) * slider_w + 50) / 100;
+        let unfilled = slider_w.saturating_sub(filled);
+        let fill_color = if app.muted { TEXT_MUTED } else { SPOTIFY_GREEN };
+        right_spans.push(Span::styled(
+            "━".repeat(filled),
+            Style::new().fg(fill_color),
+        ));
+        right_spans.push(Span::styled(
+            "─".repeat(unfilled),
+            Style::new().fg(Color::Rgb(56, 56, 56)),
+        ));
+    }
+
+    if app.muted {
+        right_spans.push(Span::raw(" "));
+        right_spans.push(Span::styled(
+            " MUTE ",
+            Style::new()
+                .bg(Color::Rgb(62, 24, 24))
+                .fg(Color::Rgb(240, 115, 115))
+                .bold(),
+        ));
+    } else {
+        right_spans.push(Span::styled(
+            format!(" {:>3}%", effective_vol),
+            Style::new().fg(TEXT_SECONDARY),
+        ));
+    }
+
+    frame.render_widget(
+        Paragraph::new(Line::from(right_spans))
+            .alignment(Alignment::Right)
+            .style(Style::new().bg(BG_DOCK)),
+        vol_row,
+    );
+
+    let ctx_text = if app.muted {
+        "Audio silenciado".to_string()
+    } else if let Some(p) = app.playlists.get(app.playing_playlist) {
+        if has_track {
+            let state = if app.is_playing { "Sonando en" } else { "En pausa ·" };
+            format!("{state} {}", p.name)
+        } else {
+            p.name.clone()
+        }
+    } else {
+        String::new()
+    };
+    if !ctx_text.is_empty() {
+        frame.render_widget(
+            Paragraph::new(Span::styled(
+                truncate_ellipsis(&ctx_text, ctx_row.width as usize),
+                Style::new().fg(TEXT_MUTED),
+            ))
+            .alignment(Alignment::Right)
+            .style(Style::new().bg(BG_DOCK)),
+            ctx_row,
+        );
+    }
+
+    // --- Bottom subtle keycap footer ---
+    if let Some(f_row) = footer_row {
+        let key_style = Style::new().fg(Color::Rgb(150, 150, 150));
+        let lbl_style = Style::new().fg(Color::Rgb(82, 82, 82));
+        let sep_style = Style::new().fg(Color::Rgb(46, 46, 46));
+
+        let items: &[(&str, &str)] = if f_row.width >= 100 {
+            &[
+                ("␣", "Pausa"),
+                ("n/p", "Pista"),
+                ("←/→", "±5s"),
+                ("+/-", "Vol"),
+                ("m", "Mute"),
+                ("f", "Me gusta"),
+                ("s", "Aleat."),
+                ("r", "Repetir"),
+                ("/", "Buscar"),
+                ("q", "Salir"),
+            ]
+        } else if f_row.width >= 60 {
+            &[
+                ("␣", "Pausa"),
+                ("n/p", "Pista"),
+                ("+/-", "Vol"),
+                ("f", "Like"),
+                ("/", "Buscar"),
+                ("q", "Salir"),
+            ]
+        } else {
+            &[("␣", "Play"), ("n/p", "Pista"), ("q", "Salir")]
+        };
+
+        let mut spans: Vec<Span> = Vec::new();
+        for (idx, (k, lbl)) in items.iter().enumerate() {
+            if idx > 0 {
+                spans.push(Span::styled("  ·  ", sep_style));
+            }
+            spans.push(Span::styled(*k, key_style));
+            spans.push(Span::raw(" "));
+            spans.push(Span::styled(*lbl, lbl_style));
+        }
+        frame.render_widget(
+            Paragraph::new(Line::from(spans))
+                .alignment(Alignment::Center)
+                .style(Style::new().bg(BG_CANVAS)),
+            f_row,
+        );
+    }
 }

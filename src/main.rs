@@ -2,6 +2,7 @@ mod app;
 mod auth;
 mod covers;
 mod player;
+mod player_icons;
 mod spotify_api;
 mod ui;
 
@@ -45,6 +46,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let auth_session = auth::authenticate().await?;
+    let session = auth_session.session.clone();
     let api = SpotifyApi::new(auth_session.access_token);
     let mut app = App::new_live();
     let player = SpotifyPlayer::new(auth_session.session, app.volume)
@@ -154,7 +156,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             // Dispatch pending user actions to player & Spotify API
-            dispatch_actions(&mut app, &mut player, &api, &backend_tx);
+            dispatch_actions(&mut app, &mut player, &api, &session, &backend_tx);
+
+            // Ensure crisp vector transport icons are cached for current playback state
+            let t_key = app.transport_icon_key();
+            if !app.has_transport_icon(t_key) {
+                if let Some(proto) =
+                    player_icons::render_transport_protocol(&picker, t_key.0, t_key.1, t_key.2)
+                {
+                    app.set_transport_icon(t_key, proto);
+                }
+            }
 
             terminal.draw(|frame| ui::draw(frame, &app))?;
 
@@ -187,6 +199,7 @@ fn dispatch_actions(
     app: &mut App,
     player: &mut SpotifyPlayer,
     api: &SpotifyApi,
+    session: &librespot_core::session::Session,
     tx: &mpsc::UnboundedSender<BackendEvent>,
 ) {
     for action in app.take_actions() {
@@ -197,12 +210,35 @@ fn dispatch_actions(
                 is_liked,
             } => {
                 let api = api.clone();
+                let session = session.clone();
                 let tx = tx.clone();
+                let is_own_playlist = app
+                    .playlists
+                    .get(playlist_idx)
+                    .map(|p| p.owner.eq_ignore_ascii_case(&app.username))
+                    .unwrap_or(false);
                 tokio::spawn(async move {
                     let res = if is_liked {
                         api.fetch_liked_tracks().await
+                    } else if is_own_playlist {
+                        match api.fetch_playlist_tracks(&spotify_id).await {
+                            Ok(tracks) => Ok(tracks),
+                            Err(_) => {
+                                spotify_api::fetch_playlist_tracks_via_librespot(
+                                    &session,
+                                    &api,
+                                    &spotify_id,
+                                )
+                                .await
+                            }
+                        }
                     } else {
-                        api.fetch_playlist_tracks(&spotify_id).await
+                        spotify_api::fetch_playlist_tracks_via_librespot(
+                            &session,
+                            &api,
+                            &spotify_id,
+                        )
+                        .await
                     };
                     match res {
                         Ok(tracks) => {
@@ -259,11 +295,22 @@ fn run_tui(
     _player: Option<SpotifyPlayer>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     ratatui::run(|terminal| {
+        let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
         let mut last_tick = Instant::now();
         let tick_rate = Duration::from_millis(250);
 
         loop {
             app.take_actions();
+            // Ensure crisp vector transport icons are cached for current playback state
+            let t_key = app.transport_icon_key();
+            if !app.has_transport_icon(t_key) {
+                if let Some(proto) =
+                    player_icons::render_transport_protocol(&picker, t_key.0, t_key.1, t_key.2)
+                {
+                    app.set_transport_icon(t_key, proto);
+                }
+            }
+
             terminal.draw(|frame| ui::draw(frame, &app))?;
 
             let timeout = tick_rate.saturating_sub(last_tick.elapsed());

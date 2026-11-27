@@ -14,6 +14,7 @@ pub enum CoverSlot {
     Banner,
     NowPlaying,
     SidebarThumb,
+    PlayerThumb,
 }
 
 impl CoverSlot {
@@ -22,6 +23,7 @@ impl CoverSlot {
             CoverSlot::Banner => Size::new(12, 6),
             CoverSlot::NowPlaying => Size::new(28, 14),
             CoverSlot::SidebarThumb => Size::new(4, 2),
+            CoverSlot::PlayerThumb => Size::new(4, 2),
         }
     }
 }

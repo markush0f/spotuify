@@ -93,6 +93,8 @@ pub struct App {
     banner_covers: HashMap<String, Protocol>,
     now_playing_covers: HashMap<String, Protocol>,
     sidebar_covers: HashMap<String, Protocol>,
+    player_covers: HashMap<String, Protocol>,
+    transport_icons: HashMap<(bool, bool, bool), Protocol>,
     requested_covers: HashSet<(CoverSlot, String)>,
 }
 
@@ -124,6 +126,8 @@ impl App {
             banner_covers: HashMap::new(),
             now_playing_covers: HashMap::new(),
             sidebar_covers: HashMap::new(),
+            player_covers: HashMap::new(),
+            transport_icons: HashMap::new(),
             requested_covers: HashSet::new(),
         }
     }
@@ -155,6 +159,8 @@ impl App {
             banner_covers: HashMap::new(),
             now_playing_covers: HashMap::new(),
             sidebar_covers: HashMap::new(),
+            player_covers: HashMap::new(),
+            transport_icons: HashMap::new(),
             requested_covers: HashSet::new(),
         };
 
@@ -350,11 +356,35 @@ impl App {
             CoverSlot::SidebarThumb => {
                 self.sidebar_covers.insert(url, protocol);
             }
+            CoverSlot::PlayerThumb => {
+                self.player_covers.insert(url, protocol);
+            }
         }
     }
 
     pub fn sidebar_cover(&self, url: &str) -> Option<&Protocol> {
         self.sidebar_covers.get(url)
+    }
+
+    pub fn active_player_cover(&self) -> Option<&Protocol> {
+        let url = self.playing_track()?.cover_url.as_deref()?;
+        self.player_covers.get(url)
+    }
+
+    pub fn transport_icon_key(&self) -> (bool, bool, bool) {
+        (self.is_playing, self.shuffle, self.repeat)
+    }
+
+    pub fn has_transport_icon(&self, key: (bool, bool, bool)) -> bool {
+        self.transport_icons.contains_key(&key)
+    }
+
+    pub fn set_transport_icon(&mut self, key: (bool, bool, bool), proto: Protocol) {
+        self.transport_icons.insert(key, proto);
+    }
+
+    pub fn active_transport_icon(&self) -> Option<&Protocol> {
+        self.transport_icons.get(&self.transport_icon_key())
     }
 
     fn desired_banner_cover_url(&self) -> Option<String> {
@@ -409,6 +439,15 @@ impl App {
                     .insert((CoverSlot::NowPlaying, url.clone()))
             {
                 out.push((CoverSlot::NowPlaying, url));
+            }
+        }
+        if let Some(url) = self.playing_track().and_then(|t| t.cover_url.clone()) {
+            if !self.player_covers.contains_key(&url)
+                && self
+                    .requested_covers
+                    .insert((CoverSlot::PlayerThumb, url.clone()))
+            {
+                out.push((CoverSlot::PlayerThumb, url));
             }
         }
         // Preload small sidebar thumbnails around the selected playlist
