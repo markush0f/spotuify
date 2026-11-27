@@ -18,11 +18,18 @@ dirs = "6"
 ratatui-image = { version = "11.1", default-features = false, features = ["crossterm"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 opt-level = 2
+debug = false
 
 [profile.release]
 opt-level = 3
+strip = true
+
+[profile.dist]
+inherits = "release"
 lto = "thin"
 codegen-units = 1
-strip = true

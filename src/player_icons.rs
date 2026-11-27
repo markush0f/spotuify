@@ -68,21 +68,21 @@ fn encode_icon(picker: &Picker, img: RgbaImage, cols: u16, rows: u16) -> Option<
         .ok()
 }
 
+const APP_LOGO_PNG: &[u8] = include_bytes!("../logo.png");
+
 fn render_logo_protocol(picker: &Picker) -> Option<Protocol> {
-    let mut img = RgbaImage::from_pixel(
-        120,
-        120,
-        Rgba([BG_CANVAS[0], BG_CANVAS[1], BG_CANVAS[2], 255]),
-    );
-    // Iconic vibrant green circle with three curved dark sound waves
-    fill_circle(&mut img, 60.0, 60.0, 44.0, SPOTIFY_GREEN);
-    // Three concentric arcs tilted slightly to the right (Spotify wave motif)
-    let wave_cx = 55.0;
-    let wave_cy = 104.0;
-    stroke_arc(&mut img, wave_cx, wave_cy, 62.0, -1.96, -1.04, 4.4, BG_CANVAS);
-    stroke_arc(&mut img, wave_cx, wave_cy, 47.0, -1.95, -1.07, 3.8, BG_CANVAS);
-    stroke_arc(&mut img, wave_cx, wave_cy, 33.0, -1.92, -1.11, 3.2, BG_CANVAS);
-    encode_icon(picker, img, HEADER_ICON_COLS, HEADER_ICON_ROWS)
+    let mut rgba = image::load_from_memory(APP_LOGO_PNG).ok()?.to_rgba8();
+    // Composite RGBA transparency onto BG_CANVAS so corners and waves blend cleanly into black
+    for p in rgba.pixels_mut() {
+        let a = p[3] as f32 / 255.0;
+        for c in 0..3 {
+            p[c] = (p[c] as f32 * a + BG_CANVAS[c] as f32 * (1.0 - a))
+                .round()
+                .clamp(0.0, 255.0) as u8;
+        }
+        p[3] = 255;
+    }
+    encode_icon(picker, rgba, HEADER_ICON_COLS, HEADER_ICON_ROWS)
 }
 
 fn render_nav_arrows_protocol(picker: &Picker) -> Option<Protocol> {
@@ -416,43 +416,6 @@ fn stroke_ring(
             let dx = x as f32 + 0.5 - cx;
             let dy = y as f32 + 0.5 - cy;
             let dist = ((dx * dx + dy * dy).sqrt() - r).abs();
-            let alpha = (half_width + 0.5 - dist).clamp(0.0, 1.0);
-            blend_pixel(img, x, y, rgb, alpha);
-        }
-    }
-}
-
-fn stroke_arc(
-    img: &mut RgbaImage,
-    cx: f32,
-    cy: f32,
-    r: f32,
-    start_angle: f32,
-    end_angle: f32,
-    half_width: f32,
-    rgb: [u8; 3],
-) {
-    let outer = r + half_width;
-    let min_x = (cx - outer - 1.5).floor() as i32;
-    let max_x = (cx + outer + 1.5).ceil() as i32;
-    let min_y = (cy - outer - 1.5).floor() as i32;
-    let max_y = (cy + outer + 1.5).ceil() as i32;
-    let p0 = (cx + r * start_angle.cos(), cy + r * start_angle.sin());
-    let p1 = (cx + r * end_angle.cos(), cy + r * end_angle.sin());
-    for y in min_y..=max_y {
-        for x in min_x..=max_x {
-            let px = x as f32 + 0.5;
-            let py = y as f32 + 0.5;
-            let dx = px - cx;
-            let dy = py - cy;
-            let ang = dy.atan2(dx);
-            let dist = if ang >= start_angle && ang <= end_angle {
-                ((dx * dx + dy * dy).sqrt() - r).abs()
-            } else {
-                let d0 = ((px - p0.0).powi(2) + (py - p0.1).powi(2)).sqrt();
-                let d1 = ((px - p1.0).powi(2) + (py - p1.1).powi(2)).sqrt();
-                d0.min(d1)
-            };
             let alpha = (half_width + 0.5 - dist).clamp(0.0, 1.0);
             blend_pixel(img, x, y, rgb, alpha);
         }

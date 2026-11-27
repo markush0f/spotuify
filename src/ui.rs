@@ -1017,66 +1017,17 @@ fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &mut App) {
         return;
     }
 
-    let show_status = inner.height >= 26;
-    let (status_area, art_area, info_area, queue_area) = if show_status {
-        let [st, art, info, queue] = inner.layout(&Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Length(15),
-            Constraint::Length(5),
-            Constraint::Fill(1),
-        ]));
-        (Some(st), art, info, queue)
-    } else {
-        let [art, info, queue] = inner.layout(&Layout::vertical([
-            Constraint::Length(14.min(inner.height.saturating_sub(6))),
-            Constraint::Length(4),
-            Constraint::Fill(1),
-        ]));
-        (None, art, info, queue)
-    };
-
-    // Subtle status header above cover
-    if let Some(st) = status_area {
-        let (dot, label, color) = if app.playing_track().is_some() {
-            if app.is_playing {
-                ("● ", "SONANDO", SPOTIFY_GREEN)
-            } else {
-                ("⏸ ", "EN PAUSA", TEXT_MUTED)
-            }
-        } else {
-            ("○ ", "EN ESPERA", TEXT_MUTED)
-        };
-        let dur_tag = app
-            .playing_track()
-            .map(|t| format_mm_ss(t.duration_secs))
-            .unwrap_or_default();
-        let [st_l, st_r] = st.layout(&Layout::horizontal([
-            Constraint::Fill(1),
-            Constraint::Length(dur_tag.len() as u16 + 1),
-        ]));
-        frame.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled(dot, Style::new().fg(color).bold()),
-                Span::styled(label, Style::new().fg(color).bold()),
-            ]))
-            .style(Style::new().bg(BG_PANEL)),
-            st_l,
-        );
-        if !dur_tag.is_empty() {
-            frame.render_widget(
-                Paragraph::new(Span::styled(dur_tag, Style::new().fg(TEXT_MUTED)))
-                    .alignment(Alignment::Right)
-                    .style(Style::new().bg(BG_PANEL)),
-                st_r,
-            );
-        }
-    }
+    let [art_area, info_area, queue_area] = inner.layout(&Layout::vertical([
+        Constraint::Length(14.min(inner.height.saturating_sub(6))),
+        Constraint::Length(4),
+        Constraint::Fill(1),
+    ]));
 
     // Large high-res cover image (kept crisp and centered)
     let img_w = art_area.width.min(28);
     let x_pad = art_area.width.saturating_sub(img_w) / 2;
-    let cover_y = if show_status { art_area.y + 1 } else { art_area.y };
-    let cover_h = art_area.height.saturating_sub(if show_status { 1 } else { 0 }).min(14);
+    let cover_y = art_area.y;
+    let cover_h = art_area.height.min(14);
     if let Some(proto) = app.active_now_playing_cover() {
         let img_rect = Rect {
             x: art_area.x + x_pad,
