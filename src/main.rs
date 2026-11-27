@@ -1,5 +1,6 @@
 mod app;
 mod auth;
+mod covers;
 mod player;
 mod spotify_api;
 mod ui;
@@ -7,9 +8,13 @@ mod ui;
 use std::time::{Duration, Instant};
 
 use crossterm::event::{self, Event, KeyEventKind};
+use ratatui_image::picker::Picker;
+use ratatui_image::protocol::Protocol;
+use reqwest::Client;
 use tokio::sync::mpsc;
 
 use crate::app::{App, AppAction, Playlist, Track};
+use crate::covers::CoverSlot;
 use crate::player::{PlayerEvent, SpotifyPlayer};
 use crate::spotify_api::SpotifyApi;
 
@@ -18,6 +23,7 @@ enum BackendEvent {
     Playlists(Vec<Playlist>),
     PlaylistTracks { playlist_idx: usize, tracks: Vec<Track> },
     SearchResults { query: String, tracks: Vec<Track> },
+    CoverLoaded { slot: CoverSlot, url: String, protocol: Protocol },
     Status(String),
 }
 
@@ -71,9 +77,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let mut player = player;
+    let cover_http = Client::new();
     ratatui::run(|terminal| {
+        // Auto-detect best terminal graphics protocol (Kitty / Sixel / iTerm2 / Halfblocks)
+        let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
         let mut last_tick = Instant::now();
-        let tick_rate = Duration::from_millis(100);
+        let tick_rate = Duration::from_millis(50);
 
         loop {
             // Drain backend API responses
@@ -88,8 +97,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     BackendEvent::SearchResults { query, tracks } => {
                         app.apply_search_results(query, tracks)
                     }
+                    BackendEvent::CoverLoaded {
+                        slot,
+                        url,
+                        protocol,
+                    } => app.apply_cover(slot, url, protocol),
                     BackendEvent::Status(msg) => app.set_status(msg),
                 }
+            }
+
+            // Spawn background cover fetches for currently visible playlist / playing track
+            for (slot, url) in app.take_cover_requests() {
+                let http = cover_http.clone();
+                let picker = picker.clone();
+                let tx = backend_tx.clone();
+                tokio::spawn(async move {
+                    if let Ok(protocol) = covers::fetch_and_encode(http, picker, url.clone(), slot).await {
+                        let _ = tx.send(BackendEvent::CoverLoaded {
+                            slot,
+                            url,
+                            protocol,
+                        });
+                    }
+                });
             }
 
             // Drain librespot player events
@@ -106,6 +136,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         app.is_playing = false;
                         app.elapsed_secs = position_ms as f64 / 1000.0;
                     }
+                    PlayerEvent::TimeToPreloadNextTrack => {
+                        if let Some(next_id) = app.next_track_spotify_id() {
+                            player.preload_track(&next_id);
+                        }
+                    }
                     PlayerEvent::EndOfTrack => {
                         app.on_end_of_track();
                     }
@@ -119,7 +154,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             // Dispatch pending user actions to player & Spotify API
-            dispatch_actions(&mut app, &player, &api, &backend_tx);
+            dispatch_actions(&mut app, &mut player, &api, &backend_tx);
 
             terminal.draw(|frame| ui::draw(frame, &app))?;
 
@@ -150,7 +185,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 fn dispatch_actions(
     app: &mut App,
-    player: &SpotifyPlayer,
+    player: &mut SpotifyPlayer,
     api: &SpotifyApi,
     tx: &mpsc::UnboundedSender<BackendEvent>,
 ) {

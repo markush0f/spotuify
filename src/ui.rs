@@ -6,6 +6,7 @@ use ratatui::widgets::{
     Block, BorderType, Cell, LineGauge, List, ListItem, ListState, Padding, Paragraph, Row, Table,
     TableState,
 };
+use ratatui_image::Image;
 
 use crate::app::{App, Focus, SPOTIFY_GREEN, format_mm_ss, format_total_duration};
 
@@ -31,11 +32,11 @@ pub fn draw(frame: &mut Frame, app: &App) {
 
     let sidebar_width = if body.width >= 76 { 28 } else { 20 };
 
-    if body.width >= 105 {
+    if body.width >= 108 {
         let [sidebar, main, right] = body.layout(&Layout::horizontal([
             Constraint::Length(sidebar_width),
             Constraint::Fill(1),
-            Constraint::Length(28),
+            Constraint::Length(32),
         ]));
         draw_sidebar(frame, sidebar, app);
         draw_main(frame, main, app);
@@ -201,7 +202,7 @@ fn draw_main(frame: &mut Frame, area: Rect, app: &App) {
 
     let [top_bar, banner, tracks_area] = inner.layout(&Layout::vertical([
         Constraint::Length(3),
-        Constraint::Length(7),
+        Constraint::Length(8),
         Constraint::Fill(1),
     ]));
 
@@ -281,7 +282,7 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(banner_block, area);
 
     let [cover_area, meta_area] = inner.layout(&Layout::horizontal([
-        Constraint::Length(12),
+        Constraint::Length(14),
         Constraint::Fill(1),
     ]));
 
@@ -327,35 +328,45 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &App) {
 
     let total_dur = format_total_duration(app.active_playlist_total_secs());
 
-    let cover = vec![
-        Line::from(Span::styled(
-            "██████████",
-            Style::new().fg(accent).bg(BG_BANNER),
-        )),
-        Line::from(Span::styled(
-            "██▓▓▓▓▓▓██",
-            Style::new().fg(Color::Rgb(24, 150, 70)).bg(BG_BANNER),
-        )),
-        Line::from(Span::styled(
-            format!("██▓ {icon}  ▓██"),
-            Style::new()
-                .fg(TEXT_PRIMARY)
-                .bg(Color::Rgb(20, 120, 58))
-                .bold(),
-        )),
-        Line::from(Span::styled(
-            "██▓▓▓▓▓▓██",
-            Style::new().fg(Color::Rgb(24, 150, 70)).bg(BG_BANNER),
-        )),
-        Line::from(Span::styled(
-            "██████████",
-            Style::new().fg(accent).bg(BG_BANNER),
-        )),
-    ];
-    frame.render_widget(
-        Paragraph::new(cover).style(Style::new().bg(BG_BANNER)),
-        cover_area,
-    );
+    if let Some(proto) = app.active_banner_cover() {
+        let img_rect = Rect {
+            x: cover_area.x,
+            y: cover_area.y,
+            width: cover_area.width.min(12),
+            height: cover_area.height.min(6),
+        };
+        frame.render_widget(Image::new(proto), img_rect);
+    } else {
+        let cover = vec![
+            Line::from(Span::styled(
+                "██████████",
+                Style::new().fg(accent).bg(BG_BANNER),
+            )),
+            Line::from(Span::styled(
+                "██▓▓▓▓▓▓██",
+                Style::new().fg(Color::Rgb(24, 150, 70)).bg(BG_BANNER),
+            )),
+            Line::from(Span::styled(
+                format!("██▓ {icon}  ▓██"),
+                Style::new()
+                    .fg(TEXT_PRIMARY)
+                    .bg(Color::Rgb(20, 120, 58))
+                    .bold(),
+            )),
+            Line::from(Span::styled(
+                "██▓▓▓▓▓▓██",
+                Style::new().fg(Color::Rgb(24, 150, 70)).bg(BG_BANNER),
+            )),
+            Line::from(Span::styled(
+                "██████████",
+                Style::new().fg(accent).bg(BG_BANNER),
+            )),
+        ];
+        frame.render_widget(
+            Paragraph::new(cover).style(Style::new().bg(BG_BANNER)),
+            cover_area,
+        );
+    }
 
     let play_btn = if app.is_playing && app.playing_playlist == app.active_playlist {
         "  ⏸ Pausar  "
@@ -530,54 +541,67 @@ fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(block, area);
 
     let [art_area, info_area, queue_area] = inner.layout(&Layout::vertical([
-        Constraint::Length(9),
+        Constraint::Length(15),
         Constraint::Length(4),
         Constraint::Fill(1),
     ]));
 
-    let status_icon = if app.is_playing { "♫  ▶" } else { "♫  ⏸" };
-    let album_label = app
-        .playing_track()
-        .map(|t| {
-            let up: String = t.album.to_uppercase().chars().take(10).collect();
-            format!("{up:^10}")
-        })
-        .unwrap_or_else(|| " SPOTUIFY ".to_string());
+    if let Some(proto) = app.active_now_playing_cover() {
+        let img_w = art_area.width.min(28);
+        let img_h = art_area.height.min(14);
+        let x_pad = art_area.width.saturating_sub(img_w) / 2;
+        let img_rect = Rect {
+            x: art_area.x + x_pad,
+            y: art_area.y,
+            width: img_w,
+            height: img_h,
+        };
+        frame.render_widget(Image::new(proto), img_rect);
+    } else {
+        let status_icon = if app.is_playing { "♫  ▶" } else { "♫  ⏸" };
+        let album_label = app
+            .playing_track()
+            .map(|t| {
+                let up: String = t.album.to_uppercase().chars().take(10).collect();
+                format!("{up:^10}")
+            })
+            .unwrap_or_else(|| " SPOTUIFY ".to_string());
 
-    let art = vec![
-        Line::from(Span::styled("  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  ", Style::new().fg(SPOTIFY_GREEN))),
-        Line::from(Span::styled(
-            "  █▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓█  ",
-            Style::new().fg(Color::Rgb(28, 130, 65)),
-        )),
-        Line::from(Span::styled(
-            "  █▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓█  ",
-            Style::new().fg(Color::Rgb(24, 96, 52)),
-        )),
-        Line::from(Span::styled(
-            format!("  █▓▒ {album_label} ▒▓█  "),
-            Style::new().fg(TEXT_PRIMARY).bold(),
-        )),
-        Line::from(Span::styled(
-            format!("  █▓▒    {status_icon}    ▒▓█  "),
-            Style::new().fg(SPOTIFY_GREEN).bold(),
-        )),
-        Line::from(Span::styled(
-            "  █▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓█  ",
-            Style::new().fg(Color::Rgb(24, 96, 52)),
-        )),
-        Line::from(Span::styled(
-            "  █▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓█  ",
-            Style::new().fg(Color::Rgb(28, 130, 65)),
-        )),
-        Line::from(Span::styled("  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ", Style::new().fg(SPOTIFY_GREEN))),
-    ];
-    frame.render_widget(
-        Paragraph::new(art)
-            .alignment(Alignment::Center)
-            .style(Style::new().bg(BG_PANEL)),
-        art_area,
-    );
+        let art = vec![
+            Line::from(Span::styled("  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  ", Style::new().fg(SPOTIFY_GREEN))),
+            Line::from(Span::styled(
+                "  █▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓█  ",
+                Style::new().fg(Color::Rgb(28, 130, 65)),
+            )),
+            Line::from(Span::styled(
+                "  █▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓█  ",
+                Style::new().fg(Color::Rgb(24, 96, 52)),
+            )),
+            Line::from(Span::styled(
+                format!("  █▓▒ {album_label} ▒▓█  "),
+                Style::new().fg(TEXT_PRIMARY).bold(),
+            )),
+            Line::from(Span::styled(
+                format!("  █▓▒    {status_icon}    ▒▓█  "),
+                Style::new().fg(SPOTIFY_GREEN).bold(),
+            )),
+            Line::from(Span::styled(
+                "  █▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓█  ",
+                Style::new().fg(Color::Rgb(24, 96, 52)),
+            )),
+            Line::from(Span::styled(
+                "  █▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓█  ",
+                Style::new().fg(Color::Rgb(28, 130, 65)),
+            )),
+            Line::from(Span::styled("  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ", Style::new().fg(SPOTIFY_GREEN))),
+        ];
+        frame.render_widget(
+            Paragraph::new(art)
+                .alignment(Alignment::Center)
+                .style(Style::new().bg(BG_PANEL)),
+            art_area,
+        );
+    }
 
     let info = if let Some(track) = app.playing_track() {
         vec![

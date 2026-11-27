@@ -1,7 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::Color;
+use ratatui_image::protocol::Protocol;
+
+use crate::covers::CoverSlot;
 
 pub const SPOTIFY_GREEN: Color = Color::Rgb(29, 185, 84);
 
@@ -22,6 +25,7 @@ pub struct Track {
     pub year: String,
     pub duration_secs: u64,
     pub liked: bool,
+    pub cover_url: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -32,6 +36,7 @@ pub struct Playlist {
     pub description: String,
     pub owner: String,
     pub accent: Color,
+    pub cover_url: Option<String>,
     pub is_liked_collection: bool,
     pub total_tracks: usize,
     pub tracks_loaded: bool,
@@ -85,6 +90,9 @@ pub struct App {
     pub search_results_ids: Option<Vec<usize>>,
     pub should_quit: bool,
     pending_actions: Vec<AppAction>,
+    banner_covers: HashMap<String, Protocol>,
+    now_playing_covers: HashMap<String, Protocol>,
+    requested_covers: HashSet<(CoverSlot, String)>,
 }
 
 impl App {
@@ -112,6 +120,9 @@ impl App {
             search_results_ids: None,
             should_quit: false,
             pending_actions: vec![],
+            banner_covers: HashMap::new(),
+            now_playing_covers: HashMap::new(),
+            requested_covers: HashSet::new(),
         }
     }
 
@@ -139,6 +150,9 @@ impl App {
             search_results_ids: None,
             should_quit: false,
             pending_actions: vec![],
+            banner_covers: HashMap::new(),
+            now_playing_covers: HashMap::new(),
+            requested_covers: HashSet::new(),
         };
 
         let demo_tracks = vec![
@@ -166,6 +180,7 @@ impl App {
                 year: year.to_string(),
                 duration_secs,
                 liked,
+                cover_url: None,
             });
         }
 
@@ -177,6 +192,7 @@ impl App {
                 description: "Tus pistas marcadas con Me gusta".to_string(),
                 owner: "Markus".to_string(),
                 accent: Color::Rgb(118, 92, 232),
+                cover_url: None,
                 is_liked_collection: true,
                 total_tracks: 7,
                 tracks_loaded: true,
@@ -189,6 +205,7 @@ impl App {
                 description: "The Weeknd, Harry Styles, Dua Lipa, Daft Punk y más".to_string(),
                 owner: "Spotify".to_string(),
                 accent: SPOTIFY_GREEN,
+                cover_url: None,
                 is_liked_collection: false,
                 total_tracks: 8,
                 tracks_loaded: true,
@@ -201,6 +218,7 @@ impl App {
                 description: "Synthwave, electrónica y ritmo constante para programar".to_string(),
                 owner: "Markus".to_string(),
                 accent: Color::Rgb(78, 168, 222),
+                cover_url: None,
                 is_liked_collection: false,
                 total_tracks: 5,
                 tracks_loaded: true,
@@ -213,6 +231,7 @@ impl App {
                 description: "Tu selección semanal de nueva música y joyas ocultas".to_string(),
                 owner: "Spotify".to_string(),
                 accent: Color::Rgb(224, 122, 95),
+                cover_url: None,
                 is_liked_collection: false,
                 total_tracks: 5,
                 tracks_loaded: true,
@@ -225,6 +244,7 @@ impl App {
                 description: "Himnos atemporales de guitarras y clásicos modernos".to_string(),
                 owner: "Spotify".to_string(),
                 accent: Color::Rgb(231, 111, 81),
+                cover_url: None,
                 is_liked_collection: false,
                 total_tracks: 4,
                 tracks_loaded: true,
@@ -237,6 +257,7 @@ impl App {
                 description: "Luces de neón y carretera nocturna".to_string(),
                 owner: "Markus".to_string(),
                 accent: Color::Rgb(155, 93, 229),
+                cover_url: None,
                 is_liked_collection: false,
                 total_tracks: 6,
                 tracks_loaded: true,
@@ -315,6 +336,74 @@ impl App {
         self.status_message = Some(msg.into());
     }
 
+    pub fn apply_cover(&mut self, slot: CoverSlot, url: String, protocol: Protocol) {
+        match slot {
+            CoverSlot::Banner => {
+                self.banner_covers.insert(url, protocol);
+            }
+            CoverSlot::NowPlaying => {
+                self.now_playing_covers.insert(url, protocol);
+            }
+        }
+    }
+
+    fn desired_banner_cover_url(&self) -> Option<String> {
+        if self.search_results_ids.is_some() {
+            return self
+                .visible_tracks()
+                .get(self.selected_track_row)
+                .and_then(|t| t.cover_url.clone());
+        }
+        self.active_playlist()
+            .and_then(|p| p.cover_url.clone())
+            .or_else(|| {
+                self.visible_tracks()
+                    .first()
+                    .and_then(|t| t.cover_url.clone())
+            })
+    }
+
+    fn desired_now_playing_cover_url(&self) -> Option<String> {
+        self.playing_track()
+            .and_then(|t| t.cover_url.clone())
+            .or_else(|| {
+                self.visible_tracks()
+                    .get(self.selected_track_row)
+                    .and_then(|t| t.cover_url.clone())
+            })
+    }
+
+    pub fn active_banner_cover(&self) -> Option<&Protocol> {
+        let url = self.desired_banner_cover_url()?;
+        self.banner_covers.get(&url)
+    }
+
+    pub fn active_now_playing_cover(&self) -> Option<&Protocol> {
+        let url = self.desired_now_playing_cover_url()?;
+        self.now_playing_covers.get(&url)
+    }
+
+    pub fn take_cover_requests(&mut self) -> Vec<(CoverSlot, String)> {
+        let mut out = Vec::new();
+        if let Some(url) = self.desired_banner_cover_url() {
+            if !self.banner_covers.contains_key(&url)
+                && self.requested_covers.insert((CoverSlot::Banner, url.clone()))
+            {
+                out.push((CoverSlot::Banner, url));
+            }
+        }
+        if let Some(url) = self.desired_now_playing_cover_url() {
+            if !self.now_playing_covers.contains_key(&url)
+                && self
+                    .requested_covers
+                    .insert((CoverSlot::NowPlaying, url.clone()))
+            {
+                out.push((CoverSlot::NowPlaying, url));
+            }
+        }
+        out
+    }
+
     pub fn playlist_track_ids(&self, playlist_idx: usize) -> Vec<usize> {
         let Some(playlist) = self.playlists.get(playlist_idx) else {
             return vec![];
@@ -358,6 +447,12 @@ impl App {
 
     pub fn playing_track(&self) -> Option<&Track> {
         self.playing_track_id.and_then(|id| self.tracks.get(id))
+    }
+
+    pub fn next_track_spotify_id(&self) -> Option<String> {
+        self.upcoming_tracks()
+            .first()
+            .map(|t| t.spotify_id.clone())
     }
 
     pub fn upcoming_tracks(&self) -> Vec<&Track> {

@@ -27,6 +27,13 @@ struct PlaylistsPage {
 }
 
 #[derive(Debug, Deserialize)]
+struct ApiImage {
+    url: String,
+    #[serde(default)]
+    width: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
 struct ApiPlaylist {
     id: String,
     name: String,
@@ -36,6 +43,8 @@ struct ApiPlaylist {
     owner: Option<ApiOwner>,
     #[serde(default)]
     tracks: Option<ApiTracksRef>,
+    #[serde(default)]
+    images: Vec<ApiImage>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,6 +103,8 @@ struct ApiTrack {
     #[serde(default)]
     duration_ms: u64,
     #[serde(default)]
+    is_local: bool,
+    #[serde(default)]
     artists: Vec<ApiArtist>,
     #[serde(default)]
     album: Option<ApiAlbum>,
@@ -111,6 +122,19 @@ struct ApiAlbum {
     name: String,
     #[serde(default)]
     release_date: Option<String>,
+    #[serde(default)]
+    images: Vec<ApiImage>,
+}
+
+fn pick_cover_url(images: &[ApiImage]) -> Option<String> {
+    if images.is_empty() {
+        return None;
+    }
+    // Prefer medium ~300px artwork: tiny download (~15KB) and crisp in terminal
+    images
+        .iter()
+        .min_by_key(|img| img.width.unwrap_or(300).abs_diff(300))
+        .map(|img| img.url.clone())
 }
 
 impl SpotifyApi {
@@ -179,6 +203,7 @@ impl SpotifyApi {
             description: "Tu biblioteca de canciones guardadas en Spotify".to_string(),
             owner: "Tú".to_string(),
             accent: Color::Rgb(118, 92, 232),
+            cover_url: None,
             is_liked_collection: true,
             total_tracks: 0,
             tracks_loaded: false,
@@ -191,6 +216,7 @@ impl SpotifyApi {
                 .unwrap_or_default()
                 .trim()
                 .to_string();
+            let cover_url = pick_cover_url(&p.images);
             playlists.push(Playlist {
                 spotify_id: p.id,
                 icon: "♫".to_string(),
@@ -205,6 +231,7 @@ impl SpotifyApi {
                     .and_then(|o| o.display_name)
                     .unwrap_or_else(|| "Spotify".to_string()),
                 accent: accents[i % accents.len()],
+                cover_url,
                 is_liked_collection: false,
                 total_tracks: p.tracks.map(|t| t.total).unwrap_or(0),
                 tracks_loaded: false,
@@ -218,7 +245,7 @@ impl SpotifyApi {
     pub async fn fetch_liked_tracks(&self) -> Result<Vec<Track>, String> {
         let resp = self
             .client
-            .get(format!("{API_BASE}/me/tracks?limit=50"))
+            .get(format!("{API_BASE}/me/tracks?limit=50&market=from_token"))
             .bearer_auth(&self.access_token)
             .send()
             .await
@@ -247,7 +274,9 @@ impl SpotifyApi {
     pub async fn fetch_playlist_tracks(&self, playlist_id: &str) -> Result<Vec<Track>, String> {
         let resp = self
             .client
-            .get(format!("{API_BASE}/playlists/{playlist_id}/items?limit=100"))
+            .get(format!(
+                "{API_BASE}/playlists/{playlist_id}/items?limit=100&market=from_token"
+            ))
             .bearer_auth(&self.access_token)
             .send()
             .await
@@ -277,7 +306,12 @@ impl SpotifyApi {
         let resp = self
             .client
             .get(format!("{API_BASE}/search"))
-            .query(&[("q", query), ("type", "track"), ("limit", "25")])
+            .query(&[
+                ("q", query),
+                ("type", "track"),
+                ("limit", "25"),
+                ("market", "from_token"),
+            ])
             .bearer_auth(&self.access_token)
             .send()
             .await
@@ -326,6 +360,9 @@ impl SpotifyApi {
 }
 
 fn convert_api_track(t: ApiTrack, liked: bool) -> Option<Track> {
+    if t.is_local {
+        return None;
+    }
     let spotify_id = t.id?;
     let artist = if t.artists.is_empty() {
         "Desconocido".to_string()
@@ -336,7 +373,7 @@ fn convert_api_track(t: ApiTrack, liked: bool) -> Option<Track> {
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let (album_name, year) = match t.album {
+    let (album_name, year, cover_url) = match t.album {
         Some(album) => {
             let y = album
                 .release_date
@@ -344,9 +381,10 @@ fn convert_api_track(t: ApiTrack, liked: bool) -> Option<Track> {
                 .and_then(|d| d.get(0..4))
                 .unwrap_or("—")
                 .to_string();
-            (album.name, y)
+            let cover = pick_cover_url(&album.images);
+            (album.name, y, cover)
         }
-        None => ("—".to_string(), "—".to_string()),
+        None => ("—".to_string(), "—".to_string(), None),
     };
 
     Some(Track {
@@ -358,6 +396,7 @@ fn convert_api_track(t: ApiTrack, liked: bool) -> Option<Track> {
         year,
         duration_secs: (t.duration_ms / 1000).max(1),
         liked,
+        cover_url,
     })
 }
 
