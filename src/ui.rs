@@ -146,7 +146,7 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
     if left_x + brand_w <= left_end {
         frame.render_widget(
             Paragraph::new(Span::styled(
-                "Spotuify",
+                "SPOTUIFY",
                 Style::new().fg(TEXT_PRIMARY).bold(),
             ))
             .style(Style::new().bg(BG_CANVAS)),
@@ -484,17 +484,10 @@ fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
     );
 
     // --- Subtle filter pill row ---
-    let chips = Line::from(vec![
-        Span::styled(
-            " Playlists ",
-            Style::new().bg(Color::Rgb(42, 42, 42)).fg(TEXT_PRIMARY).bold(),
-        ),
-        Span::raw(" "),
-        Span::styled(
-            " Recientes ",
-            Style::new().bg(Color::Rgb(26, 26, 26)).fg(TEXT_MUTED),
-        ),
-    ]);
+    let chips = Line::from(Span::styled(
+        " Playlists ",
+        Style::new().bg(Color::Rgb(42, 42, 42)).fg(TEXT_PRIMARY).bold(),
+    ));
     frame.render_widget(
         Paragraph::new(chips).style(Style::new().bg(BG_PANEL)),
         filter_area,

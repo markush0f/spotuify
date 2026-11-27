@@ -505,7 +505,7 @@ mod tests {
         let mut app = App::demo();
         app.set_header_icons(player_icons::render_header_icons(&Picker::halfblocks()));
         let full = render_to_string(&mut app, 120, 35);
-        assert!(full.contains("Spotuify"));
+        assert!(full.contains("SPOTUIFY"));
         assert!(full.contains("Tu biblioteca"));
         assert!(full.contains("Daily Mix 1"));
         assert!(full.contains("Blinding Lights"));

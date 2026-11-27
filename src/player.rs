@@ -7,7 +7,9 @@ use std::time::Duration;
 use librespot_core::session::Session;
 use librespot_core::spotify_uri::SpotifyUri;
 use librespot_playback::audio_backend::{Sink, SinkError, SinkResult};
-use librespot_playback::config::PlayerConfig;
+use librespot_playback::config::{
+    Bitrate, NormalisationMethod, NormalisationType, PlayerConfig,
+};
 use librespot_playback::convert::Converter;
 use librespot_playback::decoder::AudioPacket;
 use librespot_playback::mixer::softmixer::SoftMixer;
@@ -45,7 +47,11 @@ impl SpotifyPlayer {
         let play_generation = Arc::new(AtomicU64::new(0));
 
         let player_config = PlayerConfig {
+            bitrate: Bitrate::Bitrate320,
             gapless: true,
+            normalisation: true,
+            normalisation_type: NormalisationType::Auto,
+            normalisation_method: NormalisationMethod::Dynamic,
             ..PlayerConfig::default()
         };
         let player = Player::new(
@@ -172,10 +178,26 @@ fn percent_to_u16(percent: u8) -> u16 {
     ((clamped * u16::MAX as u32) / 100) as u16
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SinkFormat {
+    F32,
+    S16,
+}
+
+impl SinkFormat {
+    fn label(self) -> &'static str {
+        match self {
+            Self::F32 => "320k f32",
+            Self::S16 => "320k s16",
+        }
+    }
+}
+
 struct PipeSink {
     child: Option<Child>,
     stdin: Option<ChildStdin>,
     backend_name: Option<&'static str>,
+    format: SinkFormat,
     byte_buf: Vec<u8>,
     event_tx: mpsc::UnboundedSender<PlayerEvent>,
 }
@@ -186,15 +208,17 @@ impl PipeSink {
             child: None,
             stdin: None,
             backend_name: None,
-            byte_buf: Vec::with_capacity(8192),
+            format: SinkFormat::F32,
+            byte_buf: Vec::with_capacity(16384),
             event_tx,
         }
     }
 
-    fn spawn_audio_process() -> Result<(&'static str, Child), String> {
-        let candidates: &[(&'static str, &[&str])] = &[
+    fn spawn_audio_process() -> Result<(&'static str, SinkFormat, Child), String> {
+        let candidates: &[(&'static str, SinkFormat, &[&str])] = &[
             (
                 "pw-cat",
+                SinkFormat::F32,
                 &[
                     "--playback",
                     "--raw",
@@ -203,29 +227,39 @@ impl PipeSink {
                     "--channels",
                     "2",
                     "--format",
-                    "s16",
+                    "f32",
+                    "--quality",
+                    "10",
                     "--latency",
-                    "25ms",
+                    "50ms",
+                    "--media-role",
+                    "Music",
+                    "--properties",
+                    "application.name=Spotuify media.name=Spotuify",
                     "-",
                 ],
             ),
             (
                 "paplay",
+                SinkFormat::F32,
                 &[
                     "--raw",
                     "--rate=44100",
                     "--channels=2",
-                    "--format=s16le",
-                    "--latency-msec=25",
+                    "--format=float32le",
+                    "--latency-msec=50",
+                    "--client-name=Spotuify",
+                    "--property=media.role=music",
                 ],
             ),
             (
                 "aplay",
+                SinkFormat::S16,
                 &["-q", "-f", "S16_LE", "-c", "2", "-r", "44100", "-t", "raw", "-"],
             ),
         ];
 
-        for (bin, args) in candidates {
+        for (bin, format, args) in candidates {
             if let Ok(child) = Command::new(bin)
                 .args(*args)
                 .stdin(Stdio::piped())
@@ -233,7 +267,7 @@ impl PipeSink {
                 .stderr(Stdio::null())
                 .spawn()
             {
-                return Ok((bin, child));
+                return Ok((bin, *format, child));
             }
         }
 
@@ -244,7 +278,7 @@ impl PipeSink {
         if self.stdin.is_some() {
             return Ok(());
         }
-        let (name, mut child) = Self::spawn_audio_process().map_err(|e| {
+        let (name, format, mut child) = Self::spawn_audio_process().map_err(|e| {
             let _ = self.event_tx.send(PlayerEvent::Error(e.clone()));
             SinkError::ConnectionRefused(e)
         })?;
@@ -252,10 +286,12 @@ impl PipeSink {
             .stdin
             .take()
             .ok_or_else(|| SinkError::NotConnected("stdin no disponible".to_string()))?;
-        let _ = self
-            .event_tx
-            .send(PlayerEvent::Status(format!("Audio activo ({name})")));
+        let _ = self.event_tx.send(PlayerEvent::Status(format!(
+            "Audio activo ({name} · {})",
+            format.label()
+        )));
         self.backend_name = Some(name);
+        self.format = format;
         self.stdin = Some(stdin);
         self.child = Some(child);
         Ok(())
@@ -289,12 +325,7 @@ impl Sink for PipeSink {
 
         match packet {
             AudioPacket::Samples(samples) => {
-                let s16 = converter.f64_to_s16(&samples);
-                self.byte_buf.clear();
-                self.byte_buf.reserve(s16.len() * 2);
-                for sample in s16 {
-                    self.byte_buf.extend_from_slice(&sample.to_le_bytes());
-                }
+                encode_pcm_samples(&samples, self.format, converter, &mut self.byte_buf);
             }
             AudioPacket::Raw(bytes) => {
                 self.byte_buf.clear();
@@ -335,6 +366,31 @@ impl Drop for PipeSink {
     }
 }
 
+fn encode_pcm_samples(
+    samples: &[f64],
+    format: SinkFormat,
+    converter: &mut Converter,
+    out: &mut Vec<u8>,
+) {
+    out.clear();
+    match format {
+        SinkFormat::F32 => {
+            let f32s = converter.f64_to_f32(samples);
+            out.reserve(f32s.len() * 4);
+            for sample in f32s {
+                out.extend_from_slice(&sample.to_le_bytes());
+            }
+        }
+        SinkFormat::S16 => {
+            let s16s = converter.f64_to_s16(samples);
+            out.reserve(s16s.len() * 2);
+            for sample in s16s {
+                out.extend_from_slice(&sample.to_le_bytes());
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -345,5 +401,24 @@ mod tests {
         assert_eq!(percent_to_u16(100), u16::MAX);
         assert_eq!(percent_to_u16(150), u16::MAX);
         assert!(percent_to_u16(50) > 32000 && percent_to_u16(50) < 33000);
+    }
+
+    #[test]
+    fn encodes_f32_and_s16_pcm_bytes() {
+        let mut converter = Converter::new(None);
+        let samples = [0.0_f64, 0.5, -0.5, 1.0];
+        let mut buf = Vec::new();
+
+        encode_pcm_samples(&samples, SinkFormat::F32, &mut converter, &mut buf);
+        assert_eq!(buf.len(), samples.len() * 4);
+        let decoded: Vec<f32> = buf
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect();
+        assert!((decoded[1] - 0.5).abs() < 1e-6);
+        assert!((decoded[2] + 0.5).abs() < 1e-6);
+
+        encode_pcm_samples(&samples, SinkFormat::S16, &mut converter, &mut buf);
+        assert_eq!(buf.len(), samples.len() * 2);
     }
 }
