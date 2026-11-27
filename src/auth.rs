@@ -1,3 +1,9 @@
+//! Spotify OAuth PKCE authentication and persistent `librespot` session setup.
+//!
+//! Uses two distinct OAuth grants when needed:
+//! - User's own `SPOTUIFY_CLIENT_ID` for Spotify Web API metadata (playlists, search, likes).
+//! - Public `librespot` desktop client ID for the `streaming` audio scope required by `spclient`.
+
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,9 +15,12 @@ use librespot_core::session::Session;
 use librespot_oauth::OAuthClientBuilder;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::Language;
+
 /// Official librespot/desktop PKCE client ID required by Spotify's internal spclient for audio streaming.
 const LIBRESPOT_CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
 const DEFAULT_REDIRECT_URI: &str = "http://127.0.0.1:8898/login";
+
 
 const WEB_API_SCOPES: &[&str] = &[
     "playlist-read-private",
@@ -127,15 +136,11 @@ fn build_oauth_client(
     client_id: &str,
     redirect_uri: &str,
     scopes: &[&str],
+    lang: Language,
 ) -> Result<librespot_oauth::OAuthClient, Box<dyn std::error::Error>> {
     let client = OAuthClientBuilder::new(client_id, redirect_uri, scopes.to_vec())
         .open_in_browser()
-        .with_custom_message(
-            "<html><body style='background:#121212;color:#1DB954;font-family:sans-serif;text-align:center;padding-top:4rem;'>\
-             <h1>Spotuify conectado</h1>\
-             <p style='color:#fff;'>Ya puedes cerrar esta pestaña y volver a tu terminal.</p>\
-             </body></html>",
-        )
+        .with_custom_message(lang.t("cli.oauth_html_success"))
         .build()?;
     Ok(client)
 }
@@ -155,12 +160,13 @@ fn save_stored_token(token: &StoredToken) -> Result<(), Box<dyn std::error::Erro
 async fn obtain_web_api_token(
     client_id: &str,
     redirect_uri: &str,
+    lang: Language,
 ) -> Result<String, Box<dyn std::error::Error>> {
     let mut scopes = WEB_API_SCOPES.to_vec();
     if client_id == LIBRESPOT_CLIENT_ID {
         scopes.push("streaming");
     }
-    let oauth_client = build_oauth_client(client_id, redirect_uri, &scopes)?;
+    let oauth_client = build_oauth_client(client_id, redirect_uri, &scopes, lang)?;
     let now = now_unix();
 
     if let Some(stored) = load_stored_token() {
@@ -188,7 +194,7 @@ async fn obtain_web_api_token(
         }
     }
 
-    println!("Abriendo inicio de sesión de Spotify para tu biblioteca...");
+    println!("{}", lang.t("cli.auth_opening_library_login"));
     let token = oauth_client.get_access_token_async().await?;
     let ttl = token
         .expires_at
@@ -206,6 +212,7 @@ async fn obtain_web_api_token(
 async fn connect_audio_session(
     web_client_id: &str,
     web_access_token: &str,
+    lang: Language,
 ) -> Result<Session, Box<dyn std::error::Error>> {
     let cache_dir = librespot_cache_dir();
     let audio_cache_dir = cache_dir.join("audio");
@@ -231,9 +238,9 @@ async fn connect_audio_session(
     let audio_token = if web_client_id == LIBRESPOT_CLIENT_ID {
         web_access_token.to_string()
     } else {
-        println!("Autorizando motor de audio nativo (librespot, solo esta primera vez)...");
+        println!("{}", lang.t("cli.auth_authorizing_audio"));
         let audio_oauth =
-            build_oauth_client(LIBRESPOT_CLIENT_ID, DEFAULT_REDIRECT_URI, AUDIO_SCOPES)?;
+            build_oauth_client(LIBRESPOT_CLIENT_ID, DEFAULT_REDIRECT_URI, AUDIO_SCOPES, lang)?;
         audio_oauth.get_access_token_async().await?.access_token
     };
 
@@ -242,12 +249,12 @@ async fn connect_audio_session(
     Ok(session)
 }
 
-pub async fn authenticate() -> Result<AuthSession, Box<dyn std::error::Error>> {
+pub async fn authenticate(lang: Language) -> Result<AuthSession, Box<dyn std::error::Error>> {
     let web_client_id = resolve_web_api_client_id();
     let redirect_uri = resolve_redirect_uri();
 
-    let access_token = obtain_web_api_token(&web_client_id, &redirect_uri).await?;
-    let session = connect_audio_session(&web_client_id, &access_token).await?;
+    let access_token = obtain_web_api_token(&web_client_id, &redirect_uri, lang).await?;
+    let session = connect_audio_session(&web_client_id, &access_token, lang).await?;
 
     Ok(AuthSession {
         session,

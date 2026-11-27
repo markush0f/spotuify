@@ -1,3 +1,9 @@
+//! Native Spotify audio playback engine built on `librespot`.
+//!
+//! Streams 320 kbps Ogg Vorbis with gapless playback and dynamic loudness
+//! normalisation, piping 32-bit float PCM (`f32`) directly into PipeWire
+//! (`pw-cat`) or PulseAudio (`paplay`), with an `aplay` (`s16`) fallback.
+
 use std::io::Write;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Arc;
@@ -17,6 +23,8 @@ use librespot_playback::mixer::{Mixer, MixerConfig};
 use librespot_playback::player::{Player, PlayerEvent as LibrespotEvent};
 use tokio::sync::mpsc;
 
+use crate::i18n::Language;
+
 #[derive(Debug, Clone)]
 pub enum PlayerEvent {
     Loading,
@@ -33,13 +41,14 @@ pub struct SpotifyPlayer {
     mixer: SoftMixer,
     last_preloaded_id: Option<String>,
     play_generation: Arc<AtomicU64>,
+    lang: Language,
     pub events: mpsc::UnboundedReceiver<PlayerEvent>,
 }
 
 impl SpotifyPlayer {
-    pub fn new(session: Session, initial_volume: u8) -> Result<Self, String> {
+    pub fn new(session: Session, initial_volume: u8, lang: Language) -> Result<Self, String> {
         let mixer = SoftMixer::open(MixerConfig::default())
-            .map_err(|e| format!("No se pudo iniciar SoftMixer: {e}"))?;
+            .map_err(|e| lang.tf("player.softmixer_error", &[("err", &e.to_string())]))?;
         mixer.set_volume(percent_to_u16(initial_volume));
 
         let (tx, rx) = mpsc::unbounded_channel();
@@ -58,7 +67,7 @@ impl SpotifyPlayer {
             player_config,
             session,
             mixer.get_soft_volume(),
-            move || Box::new(PipeSink::new(sink_tx)),
+            move || Box::new(PipeSink::new(sink_tx, lang)),
         );
 
         let mut raw_events = player.get_player_event_channel();
@@ -104,10 +113,10 @@ impl SpotifyPlayer {
                                     p.load(track_id, true, 0);
                                 }
                             });
-                            Some(PlayerEvent::Status("Cargando pista...".to_string()))
+                            Some(PlayerEvent::Status(lang.t("player.loading_track").to_string()))
                         } else {
                             Some(PlayerEvent::Error(
-                                "Pista no disponible en Spotify".to_string(),
+                                lang.t("player.track_unavailable").to_string(),
                             ))
                         }
                     }
@@ -126,14 +135,17 @@ impl SpotifyPlayer {
             mixer,
             last_preloaded_id: None,
             play_generation,
+            lang,
             events: rx,
         })
     }
 
     pub fn play_track(&mut self, spotify_id: &str) -> Result<(), String> {
         let uri_str = format!("spotify:track:{spotify_id}");
-        let uri = SpotifyUri::from_uri(&uri_str)
-            .map_err(|e| format!("URI de pista inválida ({uri_str}): {e}"))?;
+        let uri = SpotifyUri::from_uri(&uri_str).map_err(|e| {
+            self.lang
+                .tf("player.invalid_track_uri", &[("uri", &uri_str), ("err", &e.to_string())])
+        })?;
         self.play_generation.fetch_add(1, Ordering::Relaxed);
         self.last_preloaded_id = None;
         self.player.load(uri, true, 0);
@@ -193,6 +205,8 @@ impl SinkFormat {
     }
 }
 
+/// Keeps a persistent audio sink process (`pw-cat`, `paplay`, or `aplay`)
+/// open across pauses and track changes to eliminate stream startup latency.
 struct PipeSink {
     child: Option<Child>,
     stdin: Option<ChildStdin>,
@@ -200,10 +214,11 @@ struct PipeSink {
     format: SinkFormat,
     byte_buf: Vec<u8>,
     event_tx: mpsc::UnboundedSender<PlayerEvent>,
+    lang: Language,
 }
 
 impl PipeSink {
-    fn new(event_tx: mpsc::UnboundedSender<PlayerEvent>) -> Self {
+    fn new(event_tx: mpsc::UnboundedSender<PlayerEvent>, lang: Language) -> Self {
         Self {
             child: None,
             stdin: None,
@@ -211,10 +226,11 @@ impl PipeSink {
             format: SinkFormat::F32,
             byte_buf: Vec::with_capacity(16384),
             event_tx,
+            lang,
         }
     }
 
-    fn spawn_audio_process() -> Result<(&'static str, SinkFormat, Child), String> {
+    fn spawn_audio_process(lang: Language) -> Result<(&'static str, SinkFormat, Child), String> {
         let candidates: &[(&'static str, SinkFormat, &[&str])] = &[
             (
                 "pw-cat",
@@ -271,24 +287,24 @@ impl PipeSink {
             }
         }
 
-        Err("No se encontró pw-cat, paplay ni aplay para reproducir audio".to_string())
+        Err(lang.t("player.no_audio_backend").to_string())
     }
 
     fn ensure_started(&mut self) -> SinkResult<()> {
         if self.stdin.is_some() {
             return Ok(());
         }
-        let (name, format, mut child) = Self::spawn_audio_process().map_err(|e| {
+        let (name, format, mut child) = Self::spawn_audio_process(self.lang).map_err(|e| {
             let _ = self.event_tx.send(PlayerEvent::Error(e.clone()));
             SinkError::ConnectionRefused(e)
         })?;
         let stdin = child
             .stdin
             .take()
-            .ok_or_else(|| SinkError::NotConnected("stdin no disponible".to_string()))?;
-        let _ = self.event_tx.send(PlayerEvent::Status(format!(
-            "Audio activo ({name} · {})",
-            format.label()
+            .ok_or_else(|| SinkError::NotConnected(self.lang.t("player.stdin_unavailable").to_string()))?;
+        let _ = self.event_tx.send(PlayerEvent::Status(self.lang.tf(
+            "player.audio_active",
+            &[("backend", name), ("format", format.label())],
         )));
         self.backend_name = Some(name);
         self.format = format;
@@ -336,7 +352,7 @@ impl Sink for PipeSink {
         let write_res = self
             .stdin
             .as_mut()
-            .ok_or_else(|| SinkError::NotConnected("Audio sink cerrado".to_string()))?
+            .ok_or_else(|| SinkError::NotConnected(self.lang.t("player.audio_sink_closed").to_string()))?
             .write_all(&self.byte_buf);
 
         if write_res.is_err() {
@@ -345,12 +361,15 @@ impl Sink for PipeSink {
             self.ensure_started()?;
             self.stdin
                 .as_mut()
-                .ok_or_else(|| SinkError::NotConnected("Audio sink cerrado".to_string()))?
+                .ok_or_else(|| SinkError::NotConnected(self.lang.t("player.audio_sink_closed").to_string()))?
                 .write_all(&self.byte_buf)
                 .map_err(|e| {
-                    let msg = format!(
-                        "Error escribiendo audio ({}): {e}",
-                        self.backend_name.unwrap_or("sink")
+                    let msg = self.lang.tf(
+                        "player.audio_write_error",
+                        &[
+                            ("backend", self.backend_name.unwrap_or("sink")),
+                            ("err", &e.to_string()),
+                        ],
                     );
                     let _ = self.event_tx.send(PlayerEvent::Error(msg.clone()));
                     SinkError::OnWrite(msg)

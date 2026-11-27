@@ -1,6 +1,14 @@
+//! Spotuify entry point and main TUI event loop.
+//!
+//! Coordinates three concurrent sources without blocking rendering:
+//! - Background Spotify Web API & cover-art tasks (`backend_rx`)
+//! - Native `librespot` playback events (`player.events`)
+//! - Terminal keyboard & mouse input (`crossterm::event`)
+
 mod app;
 mod auth;
 mod covers;
+mod i18n;
 mod player;
 mod player_icons;
 mod spotify_api;
@@ -17,9 +25,12 @@ use tokio::sync::mpsc;
 
 use crate::app::{AlbumItem, App, AppAction, ArtistItem, Playlist, Track};
 use crate::covers::CoverSlot;
+use crate::i18n::Language;
 use crate::player::{PlayerEvent, SpotifyPlayer};
 use crate::spotify_api::SpotifyApi;
 
+/// RAII guard that enables terminal mouse reporting on startup and guarantees
+/// it is disabled on exit, even on early error returns.
 struct MouseCaptureGuard;
 
 impl MouseCaptureGuard {
@@ -52,26 +63,27 @@ enum BackendEvent {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
+    let lang = Language::resolve(&args);
 
     if args.iter().any(|a| a == "--logout") {
         auth::clear_cached_session()?;
-        println!("Sesión de Spotuify cerrada y caché eliminada.");
+        println!("{}", lang.t("cli.logout_done"));
         return Ok(());
     }
 
     let demo_mode = args.iter().any(|a| a == "--demo");
 
     if demo_mode {
-        run_tui(App::demo(), None, None)?;
+        run_tui(App::demo_with_lang(lang), None, None)?;
         return Ok(());
     }
 
-    let auth_session = auth::authenticate().await?;
+    let auth_session = auth::authenticate(lang).await?;
     let session = auth_session.session.clone();
-    let api = SpotifyApi::new(auth_session.access_token);
-    let mut app = App::new_live();
-    let player = SpotifyPlayer::new(auth_session.session, app.volume)
-        .map_err(|e| format!("Error iniciando motor de audio: {e}"))?;
+    let api = SpotifyApi::new(auth_session.access_token, lang);
+    let mut app = App::new_live_with_lang(lang);
+    let player = SpotifyPlayer::new(auth_session.session, app.volume, lang)
+        .map_err(|e| lang.tf("player.audio_engine_error", &[("err", &e)]))?;
 
     let (backend_tx, mut backend_rx) = mpsc::unbounded_channel::<BackendEvent>();
 
@@ -154,7 +166,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let picker = picker.clone();
                 let tx = backend_tx.clone();
                 tokio::spawn(async move {
-                    if let Ok(protocol) = covers::fetch_and_encode(http, picker, url.clone(), slot).await {
+                    if let Ok(protocol) =
+                        covers::fetch_and_encode(http, picker, url.clone(), slot, lang).await
+                    {
                         let _ = tx.send(BackendEvent::CoverLoaded {
                             slot,
                             url,
@@ -168,7 +182,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             while let Ok(pev) = player.events.try_recv() {
                 match pev {
                     PlayerEvent::Loading => {
-                        app.set_status("Cargando audio...");
+                        app.set_status(app.t("player.loading_audio"));
                     }
                     PlayerEvent::Playing { position_ms } => {
                         app.is_playing = true;
@@ -423,6 +437,12 @@ fn run_tui(
 
         loop {
             app.take_actions();
+            // Load embedded copyright-free demo covers synchronously for instant offline rendering
+            for (slot, url) in app.take_cover_requests() {
+                if let Some(protocol) = covers::encode_embedded_demo(&picker, &url, slot) {
+                    app.apply_cover(slot, url, protocol);
+                }
+            }
             // Ensure crisp vector transport icons are cached for current playback state
             let t_key = app.transport_icon_key();
             if !app.has_transport_icon(t_key) {
@@ -506,16 +526,44 @@ mod tests {
         app.set_header_icons(player_icons::render_header_icons(&Picker::halfblocks()));
         let full = render_to_string(&mut app, 120, 35);
         assert!(full.contains("SPOTUIFY"));
-        assert!(full.contains("Tu biblioteca"));
+        assert!(full.contains("Your Library"));
         assert!(full.contains("Daily Mix 1"));
         assert!(full.contains("Blinding Lights"));
-        assert!(full.contains("A continuación"));
+        assert!(full.contains("Up Next"));
 
         let compact = render_to_string(&mut app, 80, 24);
         assert!(compact.contains("Daily Mix 1"));
-        assert!(!compact.contains("A continuación"));
+        assert!(!compact.contains("Up Next"));
 
         let _tiny = render_to_string(&mut app, 40, 15);
+    }
+
+    #[test]
+    fn renders_spanish_when_selected() {
+        let mut app = App::demo_with_lang(Language::Es);
+        app.set_header_icons(player_icons::render_header_icons(&Picker::halfblocks()));
+        let full = render_to_string(&mut app, 120, 35);
+        assert!(full.contains("Tu biblioteca"));
+        assert!(full.contains("A continuación"));
+        assert_eq!(app.playlists[0].name, "Canciones que te gustan");
+        assert!(full.contains("Canciones que"));
+        assert!(full.contains("¿Qué quieres reproducir?"));
+        assert!(full.contains("Pausar"));
+        assert!(full.contains("Salir"));
+
+        app.on_key(press(KeyCode::Char('/')));
+        for c in "weeknd".chars() {
+            app.on_key(press(KeyCode::Char(c)));
+        }
+        app.on_key(press(KeyCode::Enter));
+        app.on_key(press(KeyCode::Char('2')));
+        let search_out = render_to_string(&mut app, 120, 35);
+        assert!(search_out.contains("Artistas"));
+
+        app.open_artist(0);
+        let detail_out = render_to_string(&mut app, 120, 35);
+        assert!(detail_out.contains("ARTISTA"));
+        assert!(detail_out.contains("Volver"));
     }
 
     #[test]
@@ -592,21 +640,21 @@ mod tests {
         app.on_key(press(KeyCode::Char('2')));
         assert!(!app.search_artists.is_empty());
         let out = render_to_string(&mut app, 120, 35);
-        assert!(out.contains("Artistas"));
+        assert!(out.contains("Artists"));
         assert!(out.contains("The Weeknd"));
 
         app.open_artist(0);
         assert!(app.detail_view.is_some());
         let detail_out = render_to_string(&mut app, 120, 35);
-        assert!(detail_out.contains("ARTISTA"));
-        assert!(detail_out.contains("Volver"));
+        assert!(detail_out.contains("ARTIST"));
+        assert!(detail_out.contains("Back"));
 
         // Switch to Artist's Albums tab and open first album
         app.detail_show_albums = true;
         assert!(!app.visible_albums().is_empty());
         app.open_album(0);
         let album_out = render_to_string(&mut app, 120, 35);
-        assert!(album_out.contains("ÁLBUM"));
+        assert!(album_out.contains("ALBUM"));
 
         // Esc returns from detail view back to search
         app.on_key(press(KeyCode::Esc));
