@@ -12,10 +12,13 @@ pub const HEADER_ICON_ROWS: u16 = 3;
 pub const HEADER_NAV_COLS: u16 = 10;
 pub const HEADER_SEARCH_ICON_COLS: u16 = 2;
 pub const HEADER_SEARCH_ICON_ROWS: u16 = 1;
+pub const SIDEBAR_ICON_COLS: u16 = 4;
+pub const SIDEBAR_ICON_ROWS: u16 = 2;
 
 const CANVAS_W: u32 = 520;
 const CANVAS_H: u32 = 80;
 const BG_CANVAS: [u8; 3] = [0, 0, 0];
+const BG_PANEL: [u8; 3] = [18, 18, 18];
 const BG_DOCK: [u8; 3] = [13, 13, 13];
 const BG_PILL: [u8; 3] = [28, 28, 28];
 const BG_PILL_ACTIVE: [u8; 3] = [38, 38, 38];
@@ -33,6 +36,10 @@ pub struct HeaderIcons {
     pub search_idle: Option<Protocol>,
     pub search_active: Option<Protocol>,
     pub profile: Option<Protocol>,
+    pub library_idle: Option<Protocol>,
+    pub library_focused: Option<Protocol>,
+    pub liked_thumb: Option<Protocol>,
+    pub playlist_thumb: Option<Protocol>,
 }
 
 pub fn render_header_icons(picker: &Picker) -> HeaderIcons {
@@ -44,6 +51,10 @@ pub fn render_header_icons(picker: &Picker) -> HeaderIcons {
         search_idle: render_search_protocol(picker, false),
         search_active: render_search_protocol(picker, true),
         profile: render_profile_protocol(picker),
+        library_idle: render_library_icon_protocol(picker, false),
+        library_focused: render_library_icon_protocol(picker, true),
+        liked_thumb: render_liked_thumb_protocol(picker),
+        playlist_thumb: render_playlist_thumb_protocol(picker),
     }
 }
 
@@ -147,6 +158,113 @@ fn render_profile_protocol(picker: &Picker) -> Option<Protocol> {
     fill_circle(&mut img, 90.0, 89.0, 8.5, SPOTIFY_GREEN);
 
     encode_icon(picker, img, HEADER_ICON_COLS, HEADER_ICON_ROWS)
+}
+
+fn render_library_icon_protocol(picker: &Picker, focused: bool) -> Option<Protocol> {
+    let mut img = RgbaImage::from_pixel(
+        80,
+        80,
+        Rgba([BG_PANEL[0], BG_PANEL[1], BG_PANEL[2], 255]),
+    );
+    let fg = if focused { SPOTIFY_GREEN } else { LIGHT_GRAY };
+    // Iconic Spotify "Your Library" 3-books silhouette: two vertical spines + one tilted spine
+    fill_rounded_rect(&mut img, 14.0, 14.0, 23.0, 66.0, 3.0, fg);
+    fill_rounded_rect(&mut img, 30.0, 14.0, 39.0, 66.0, 3.0, fg);
+    stroke_segment(&mut img, (48.0, 18.0), (63.0, 62.0), 4.5, fg);
+    encode_icon(picker, img, SIDEBAR_ICON_COLS, SIDEBAR_ICON_ROWS)
+}
+
+fn render_liked_thumb_protocol(picker: &Picker) -> Option<Protocol> {
+    let mut img = RgbaImage::from_pixel(
+        80,
+        80,
+        Rgba([BG_PANEL[0], BG_PANEL[1], BG_PANEL[2], 255]),
+    );
+    // Smooth diagonal Spotify Liked Songs gradient (deep violet -> periwinkle -> soft mint)
+    fill_rounded_gradient_rect(
+        &mut img,
+        4.0,
+        4.0,
+        76.0,
+        76.0,
+        12.0,
+        [72, 22, 235],
+        [156, 206, 214],
+    );
+    // Crisp anti-aliased white heart in center
+    fill_circle(&mut img, 32.0, 35.0, 10.5, WHITE);
+    fill_circle(&mut img, 48.0, 35.0, 10.5, WHITE);
+    fill_triangle(&mut img, (22.5, 39.0), (57.5, 39.0), (40.0, 58.5), WHITE);
+    encode_icon(picker, img, SIDEBAR_ICON_COLS, SIDEBAR_ICON_ROWS)
+}
+
+fn render_playlist_thumb_protocol(picker: &Picker) -> Option<Protocol> {
+    let mut img = RgbaImage::from_pixel(
+        80,
+        80,
+        Rgba([BG_PANEL[0], BG_PANEL[1], BG_PANEL[2], 255]),
+    );
+    fill_rounded_gradient_rect(
+        &mut img,
+        4.0,
+        4.0,
+        76.0,
+        76.0,
+        12.0,
+        [52, 52, 58],
+        [30, 30, 34],
+    );
+    // Crisp beamed musical note (♫)
+    let fg = [185, 185, 192];
+    stroke_segment(&mut img, (33.0, 53.0), (33.0, 26.0), 2.8, fg);
+    stroke_segment(&mut img, (54.0, 49.0), (54.0, 22.0), 2.8, fg);
+    stroke_segment(&mut img, (33.0, 26.0), (54.0, 22.0), 3.6, fg);
+    fill_circle(&mut img, 28.0, 54.0, 6.5, fg);
+    fill_circle(&mut img, 49.0, 50.0, 6.5, fg);
+    encode_icon(picker, img, SIDEBAR_ICON_COLS, SIDEBAR_ICON_ROWS)
+}
+
+fn fill_rounded_gradient_rect(
+    img: &mut RgbaImage,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    r: f32,
+    top_left: [u8; 3],
+    bot_right: [u8; 3],
+) {
+    let cx = (x0 + x1) * 0.5;
+    let cy = (y0 + y1) * 0.5;
+    let hx = (x1 - x0) * 0.5 - r;
+    let hy = (y1 - y0) * 0.5 - r;
+    let w = (x1 - x0).max(1.0);
+    let h = (y1 - y0).max(1.0);
+    let min_x = (x0 - 1.5).floor() as i32;
+    let max_x = (x1 + 1.5).ceil() as i32;
+    let min_y = (y0 - 1.5).floor() as i32;
+    let max_y = (y1 + 1.5).ceil() as i32;
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let fx = x as f32 + 0.5;
+            let fy = y as f32 + 0.5;
+            let px = (fx - cx).abs() - hx;
+            let py = (fy - cy).abs() - hy;
+            let out_d = (px.max(0.0).powi(2) + py.max(0.0).powi(2)).sqrt();
+            let in_d = px.max(py).min(0.0);
+            let sdf = out_d + in_d - r;
+            let alpha = (0.5 - sdf).clamp(0.0, 1.0);
+            if alpha > 0.0 {
+                let t = (((fx - x0) / w + (fy - y0) / h) * 0.5).clamp(0.0, 1.0);
+                let rgb = [
+                    (top_left[0] as f32 * (1.0 - t) + bot_right[0] as f32 * t).round() as u8,
+                    (top_left[1] as f32 * (1.0 - t) + bot_right[1] as f32 * t).round() as u8,
+                    (top_left[2] as f32 * (1.0 - t) + bot_right[2] as f32 * t).round() as u8,
+                ];
+                blend_pixel(img, x, y, rgb, alpha);
+            }
+        }
+    }
 }
 
 pub fn render_transport_protocol(
