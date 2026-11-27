@@ -38,6 +38,7 @@ pub struct UiHitMap {
     pub track_heart_cells: Vec<(Rect, usize)>,
 
     pub queue_items: Vec<(Rect, usize)>,
+    pub now_playing_heart: Option<Rect>,
 
     pub scrubber_bar: Option<Rect>,
     pub transport_shuffle: Option<Rect>,
@@ -603,7 +604,12 @@ impl App {
             .map(|pos| pos + 1)
             .unwrap_or(0);
 
-        (0..3)
+        let count = if ids.len() <= 1 {
+            ids.len()
+        } else {
+            (ids.len() - 1).min(20)
+        };
+        (0..count)
             .filter_map(|offset| {
                 let idx = (start + offset) % ids.len();
                 let id = ids[idx];
@@ -630,9 +636,9 @@ impl App {
             p.total_tracks
         };
         if p.is_liked_collection {
-            format!("Playlist • {count} canciones")
+            format!("{count} canciones")
         } else {
-            format!("Playlist • {} • {count} pistas", p.owner)
+            format!("{count} pistas · {}", p.owner)
         }
     }
 
@@ -1114,7 +1120,13 @@ impl App {
                     }
                 }
 
-                // Now Playing queue: click upcoming track to play it
+                // Now Playing panel: like heart & upcoming queue items
+                if hit.now_playing_heart.is_some_and(|r| rect_contains(r, col, row)) {
+                    if let Some(id) = self.playing_track_id {
+                        self.toggle_like_track_id(id);
+                    }
+                    return;
+                }
                 for (r, track_id) in hit.queue_items {
                     if rect_contains(r, col, row) {
                         self.play_track_by_id(track_id, self.playing_playlist);

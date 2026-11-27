@@ -10,7 +10,7 @@ use ratatui_image::Image;
 use crate::app::{App, Focus, SPOTIFY_GREEN, format_mm_ss, format_total_duration};
 use crate::player_icons::{
     HEADER_ICON_COLS, HEADER_ICON_ROWS, HEADER_NAV_COLS, HEADER_SEARCH_ICON_COLS,
-    HEADER_SEARCH_ICON_ROWS, TRANSPORT_COLS, TRANSPORT_ROWS,
+    HEADER_SEARCH_ICON_ROWS, SIDEBAR_ICON_COLS, SIDEBAR_ICON_ROWS, TRANSPORT_COLS, TRANSPORT_ROWS,
 };
 
 const BG_CANVAS: Color = Color::Rgb(0, 0, 0);
@@ -44,7 +44,13 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         draw_header(frame, header, app);
     }
 
-    let sidebar_width = if body.width >= 76 { 30 } else { 22 };
+    let sidebar_width = if body.width >= 118 {
+        32
+    } else if body.width >= 76 {
+        28
+    } else {
+        22
+    };
 
     if body.width >= 108 {
         let [sidebar, main, right] = body.layout(&Layout::horizontal([
@@ -401,38 +407,105 @@ fn panel_block<'a>(title: impl Into<Line<'a>>, focused: bool) -> Block<'a> {
 fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
     app.hit_map.sidebar_area = Some(area);
     let lib_focused = app.focus == Focus::Sidebar;
-    let lib_block = panel_block(
-        Line::from(Span::styled(
-            " ▤ Tu biblioteca ",
-            Style::new()
-                .fg(if lib_focused { SPOTIFY_GREEN } else { TEXT_SECONDARY })
-                .bold(),
-        )),
-        lib_focused,
-    )
-    .padding(Padding::horizontal(1));
+    let lib_block = panel_block(Line::default(), lib_focused).padding(Padding::new(1, 1, 1, 0));
     let lib_inner = lib_block.inner(area);
     frame.render_widget(lib_block, area);
 
-    let [chips_area, list_area] = lib_inner.layout(&Layout::vertical([
-        Constraint::Length(2),
+    if lib_inner.width < 8 || lib_inner.height < 4 {
+        return;
+    }
+
+    let [header_area, filter_area, divider_area, list_area] =
+        lib_inner.layout(&Layout::vertical([
+            Constraint::Length(2),
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Fill(1),
+        ]));
+
+    // --- Internal Library Header: crisp vector 3-books icon + "Tu biblioteca" + count ---
+    let [icon_col, _gap, title_col] = header_area.layout(&Layout::horizontal([
+        Constraint::Length(SIDEBAR_ICON_COLS),
+        Constraint::Length(1),
         Constraint::Fill(1),
     ]));
 
+    let lib_icon = app.header_icons().and_then(|i| {
+        if lib_focused {
+            i.library_focused.as_ref()
+        } else {
+            i.library_idle.as_ref()
+        }
+    });
+    if let Some(proto) = lib_icon {
+        frame.render_widget(
+            Image::new(proto),
+            Rect {
+                x: icon_col.x,
+                y: icon_col.y,
+                width: SIDEBAR_ICON_COLS,
+                height: SIDEBAR_ICON_ROWS,
+            },
+        );
+    } else {
+        frame.render_widget(
+            Paragraph::new(Span::styled(
+                " ▤ ",
+                Style::new()
+                    .fg(if lib_focused { SPOTIFY_GREEN } else { TEXT_PRIMARY })
+                    .bold(),
+            ))
+            .style(Style::new().bg(BG_PANEL)),
+            icon_col,
+        );
+    }
+
+    let title_fg = if lib_focused {
+        SPOTIFY_GREEN
+    } else {
+        TEXT_PRIMARY
+    };
+    let count_label = format!("{} playlists", app.playlists.len());
+    frame.render_widget(
+        Paragraph::new(vec![
+            Line::from(Span::styled(
+                truncate_ellipsis("Tu biblioteca", title_col.width as usize),
+                Style::new().fg(title_fg).bold(),
+            )),
+            Line::from(Span::styled(
+                truncate_ellipsis(&count_label, title_col.width as usize),
+                Style::new().fg(TEXT_MUTED),
+            )),
+        ])
+        .style(Style::new().bg(BG_PANEL)),
+        title_col,
+    );
+
+    // --- Subtle filter pill row ---
     let chips = Line::from(vec![
         Span::styled(
             " Playlists ",
-            Style::new().bg(TEXT_PRIMARY).fg(BG_CANVAS).bold(),
+            Style::new().bg(Color::Rgb(42, 42, 42)).fg(TEXT_PRIMARY).bold(),
         ),
         Span::raw(" "),
         Span::styled(
-            format!(" {} ", app.playlists.len()),
-            Style::new().bg(BG_CHIP).fg(TEXT_SECONDARY),
+            " Recientes ",
+            Style::new().bg(Color::Rgb(26, 26, 26)).fg(TEXT_MUTED),
         ),
     ]);
     frame.render_widget(
         Paragraph::new(chips).style(Style::new().bg(BG_PANEL)),
-        chips_area,
+        filter_area,
+    );
+
+    // --- Hairline separator ---
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            "─".repeat(divider_area.width as usize),
+            Style::new().fg(Color::Rgb(32, 32, 32)),
+        ))
+        .style(Style::new().bg(BG_PANEL)),
+        divider_area,
     );
 
     if app.playlists.is_empty() {
@@ -444,10 +517,21 @@ fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
         return;
     }
 
-    // Each playlist card is 2 rows high + 1 blank separator row = 3 rows
+    // Reserve 1 column on right for a subtle scrollbar when list overflows
     let row_stride: u16 = 3;
     let visible_slots = ((list_area.height + 1) / row_stride).max(1) as usize;
     let total = app.playlists.len();
+    let needs_scroll = total > visible_slots;
+    let (cards_area, scroll_col) = if needs_scroll && list_area.width > 10 {
+        let [c, s] = list_area.layout(&Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(1),
+        ]));
+        (c, Some(s))
+    } else {
+        (list_area, None)
+    };
+
     let scroll_offset = if app.selected_playlist >= visible_slots {
         (app.selected_playlist + 1 - visible_slots).min(total.saturating_sub(visible_slots))
     } else {
@@ -455,90 +539,86 @@ fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
     };
 
     for (slot_idx, p_idx) in (scroll_offset..total).take(visible_slots).enumerate() {
-        let y = list_area.y + (slot_idx as u16) * row_stride;
-        if y + 1 >= list_area.y + list_area.height {
+        let y = cards_area.y + (slot_idx as u16) * row_stride;
+        if y + 1 >= cards_area.y + cards_area.height {
             break;
         }
         let card_rect = Rect {
-            x: list_area.x,
+            x: cards_area.x,
             y,
-            width: list_area.width,
+            width: cards_area.width,
             height: 2,
         };
         app.hit_map.playlist_cards.push((card_rect, p_idx));
 
         let p = &app.playlists[p_idx];
         let is_active = p_idx == app.active_playlist && app.search_results_ids.is_none();
+        let is_playing_here =
+            p_idx == app.playing_playlist && app.is_playing && app.playing_track_id.is_some();
         let is_selected = lib_focused && p_idx == app.selected_playlist;
 
         let row_bg = if is_selected {
-            BG_SELECTED
+            Color::Rgb(40, 40, 40)
         } else if is_active {
-            BG_ELEVATED
+            Color::Rgb(28, 28, 28)
         } else {
             BG_PANEL
         };
 
         frame.render_widget(Block::new().style(Style::new().bg(row_bg)), card_rect);
 
-        let [bar_col, thumb_col, gap_col, text_col] = card_rect.layout(&Layout::horizontal([
-            Constraint::Length(1),
-            Constraint::Length(4),
-            Constraint::Length(1),
-            Constraint::Fill(1),
-        ]));
-        let _ = gap_col;
+        let [_pad_l, thumb_col, _gap, text_col, status_col] =
+            card_rect.layout(&Layout::horizontal([
+                Constraint::Length(1),
+                Constraint::Length(SIDEBAR_ICON_COLS),
+                Constraint::Length(1),
+                Constraint::Fill(1),
+                Constraint::Length(2),
+            ]));
 
-        // Subtle vertical accent bar for active/selected playlist
-        let bar_char = if is_active {
-            Span::styled("▎", Style::new().fg(SPOTIFY_GREEN).bg(row_bg))
-        } else if is_selected {
-            Span::styled("▎", Style::new().fg(TEXT_PRIMARY).bg(row_bg))
-        } else {
-            Span::styled(" ", Style::new().bg(row_bg))
-        };
-        frame.render_widget(
-            Paragraph::new(vec![Line::from(bar_char.clone()), Line::from(bar_char)])
-                .style(Style::new().bg(row_bg)),
-            bar_col,
-        );
-
-        // 4x2 playlist cover thumbnail (real image when loaded, stylized tile otherwise)
+        // 4x2 cover: real Spotify image -> vector Liked Songs / Playlist cover -> fallback tile
         if let Some(proto) = p.cover_url.as_deref().and_then(|u| app.sidebar_cover(u)) {
             frame.render_widget(Image::new(proto), thumb_col);
         } else if p.is_liked_collection {
-            let tile_top = Line::from(Span::styled(
-                " ♥  ",
-                Style::new()
-                    .bg(Color::Rgb(92, 64, 214))
-                    .fg(TEXT_PRIMARY)
-                    .bold(),
-            ));
-            let tile_bot = Line::from(Span::styled(
-                "    ",
-                Style::new().bg(Color::Rgb(66, 98, 196)),
-            ));
-            frame.render_widget(Paragraph::new(vec![tile_top, tile_bot]), thumb_col);
+            if let Some(proto) = app.header_icons().and_then(|i| i.liked_thumb.as_ref()) {
+                frame.render_widget(Image::new(proto), thumb_col);
+            } else {
+                let tile = vec![
+                    Line::from(Span::styled(
+                        " ♥  ",
+                        Style::new()
+                            .bg(Color::Rgb(92, 64, 214))
+                            .fg(TEXT_PRIMARY)
+                            .bold(),
+                    )),
+                    Line::from(Span::styled("    ", Style::new().bg(Color::Rgb(66, 98, 196)))),
+                ];
+                frame.render_widget(Paragraph::new(tile), thumb_col);
+            }
+        } else if let Some(proto) = app.header_icons().and_then(|i| i.playlist_thumb.as_ref()) {
+            frame.render_widget(Image::new(proto), thumb_col);
         } else {
-            let tile_bg = Color::Rgb(38, 38, 38);
-            let tile_top = Line::from(Span::styled(
-                format!(" {}  ", p.icon),
-                Style::new().bg(tile_bg).fg(p.accent).bold(),
-            ));
-            let tile_bot = Line::from(Span::styled("    ", Style::new().bg(tile_bg)));
-            frame.render_widget(Paragraph::new(vec![tile_top, tile_bot]), thumb_col);
+            let tile_bg = Color::Rgb(36, 36, 36);
+            let tile = vec![
+                Line::from(Span::styled(
+                    format!(" {}  ", p.icon),
+                    Style::new().bg(tile_bg).fg(p.accent).bold(),
+                )),
+                Line::from(Span::styled("    ", Style::new().bg(tile_bg))),
+            ];
+            frame.render_widget(Paragraph::new(tile), thumb_col);
         }
 
-        let max_chars = text_col.width.saturating_sub(1) as usize;
+        let max_chars = text_col.width as usize;
         let title_text = truncate_ellipsis(&p.name, max_chars);
         let subtitle_text = truncate_ellipsis(&app.playlist_subtitle(p_idx), max_chars);
 
-        let title_style = if is_active {
+        let title_style = if is_playing_here || is_active {
             Style::new().fg(SPOTIFY_GREEN).bold().bg(row_bg)
         } else {
-            Style::new().fg(TEXT_PRIMARY).bold().bg(row_bg)
+            Style::new().fg(TEXT_PRIMARY).bg(row_bg)
         };
-        let sub_style = Style::new().fg(TEXT_SECONDARY).bg(row_bg);
+        let sub_style = Style::new().fg(TEXT_MUTED).bg(row_bg);
 
         frame.render_widget(
             Paragraph::new(vec![
@@ -548,6 +628,41 @@ fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
             .style(Style::new().bg(row_bg)),
             text_col,
         );
+
+        // Right-aligned subtle indicator: green ♪ when playing, subtle green dot when active
+        let badge = if is_playing_here {
+            Span::styled("♫ ", Style::new().fg(SPOTIFY_GREEN).bold().bg(row_bg))
+        } else if is_active {
+            Span::styled("● ", Style::new().fg(SPOTIFY_GREEN).bg(row_bg))
+        } else {
+            Span::styled("  ", Style::new().bg(row_bg))
+        };
+        frame.render_widget(
+            Paragraph::new(vec![Line::from(badge), Line::from("")])
+                .alignment(Alignment::Right)
+                .style(Style::new().bg(row_bg)),
+            status_col,
+        );
+    }
+
+    // Subtle thin scrollbar track on the far right when overflowing
+    if let Some(sc) = scroll_col {
+        let h = sc.height as usize;
+        if h > 0 && total > 0 {
+            let thumb_h = ((visible_slots * h) / total).clamp(1, h);
+            let max_off = total.saturating_sub(visible_slots).max(1);
+            let thumb_top = (scroll_offset * (h.saturating_sub(thumb_h))) / max_off;
+            let lines: Vec<Line> = (0..h)
+                .map(|y| {
+                    if y >= thumb_top && y < thumb_top + thumb_h {
+                        Line::from(Span::styled("┃", Style::new().fg(Color::Rgb(82, 82, 82))))
+                    } else {
+                        Line::from(Span::styled("│", Style::new().fg(Color::Rgb(28, 28, 28))))
+                    }
+                })
+                .collect();
+            frame.render_widget(Paragraph::new(lines).style(Style::new().bg(BG_PANEL)), sc);
+        }
     }
 }
 
@@ -894,38 +1009,80 @@ fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
 }
 
 fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &mut App) {
-    let playlist_name = app
-        .playlists
-        .get(app.playing_playlist)
-        .map(|p| p.name.as_str())
-        .unwrap_or("Spotuify");
-
-    let block = panel_block(
-        Line::from(Span::styled(
-            format!(" {playlist_name} "),
-            Style::new().fg(TEXT_PRIMARY).bold(),
-        )),
-        false,
-    )
-    .padding(Padding::new(1, 1, 1, 0));
+    let block = panel_block(Line::default(), false).padding(Padding::new(1, 1, 1, 0));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let [art_area, info_area, queue_area] = inner.layout(&Layout::vertical([
-        Constraint::Length(15),
-        Constraint::Length(4),
-        Constraint::Fill(1),
-    ]));
+    if inner.width < 10 || inner.height < 6 {
+        return;
+    }
 
+    let show_status = inner.height >= 26;
+    let (status_area, art_area, info_area, queue_area) = if show_status {
+        let [st, art, info, queue] = inner.layout(&Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(15),
+            Constraint::Length(5),
+            Constraint::Fill(1),
+        ]));
+        (Some(st), art, info, queue)
+    } else {
+        let [art, info, queue] = inner.layout(&Layout::vertical([
+            Constraint::Length(14.min(inner.height.saturating_sub(6))),
+            Constraint::Length(4),
+            Constraint::Fill(1),
+        ]));
+        (None, art, info, queue)
+    };
+
+    // Subtle status header above cover
+    if let Some(st) = status_area {
+        let (dot, label, color) = if app.playing_track().is_some() {
+            if app.is_playing {
+                ("● ", "SONANDO", SPOTIFY_GREEN)
+            } else {
+                ("⏸ ", "EN PAUSA", TEXT_MUTED)
+            }
+        } else {
+            ("○ ", "EN ESPERA", TEXT_MUTED)
+        };
+        let dur_tag = app
+            .playing_track()
+            .map(|t| format_mm_ss(t.duration_secs))
+            .unwrap_or_default();
+        let [st_l, st_r] = st.layout(&Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(dur_tag.len() as u16 + 1),
+        ]));
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(dot, Style::new().fg(color).bold()),
+                Span::styled(label, Style::new().fg(color).bold()),
+            ]))
+            .style(Style::new().bg(BG_PANEL)),
+            st_l,
+        );
+        if !dur_tag.is_empty() {
+            frame.render_widget(
+                Paragraph::new(Span::styled(dur_tag, Style::new().fg(TEXT_MUTED)))
+                    .alignment(Alignment::Right)
+                    .style(Style::new().bg(BG_PANEL)),
+                st_r,
+            );
+        }
+    }
+
+    // Large high-res cover image (kept crisp and centered)
+    let img_w = art_area.width.min(28);
+    let x_pad = art_area.width.saturating_sub(img_w) / 2;
+    let cover_y = if show_status { art_area.y + 1 } else { art_area.y };
+    let cover_h = art_area.height.saturating_sub(if show_status { 1 } else { 0 }).min(14);
     if let Some(proto) = app.active_now_playing_cover() {
-        let img_w = art_area.width.min(28);
-        let img_h = art_area.height.min(14);
-        let x_pad = art_area.width.saturating_sub(img_w) / 2;
         let img_rect = Rect {
             x: art_area.x + x_pad,
-            y: art_area.y,
+            y: cover_y,
             width: img_w,
-            height: img_h,
+            height: cover_h,
         };
         frame.render_widget(Image::new(proto), img_rect);
     } else {
@@ -970,81 +1127,247 @@ fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &mut App) {
             Paragraph::new(art)
                 .alignment(Alignment::Center)
                 .style(Style::new().bg(BG_PANEL)),
-            art_area,
+            Rect {
+                x: art_area.x,
+                y: cover_y,
+                width: art_area.width,
+                height: cover_h,
+            },
         );
     }
 
-    let info = if let Some(track) = app.playing_track() {
-        vec![
-            Line::from(vec![
-                Span::styled(format!("{} ", track.title), Style::new().fg(TEXT_PRIMARY).bold()),
-                Span::styled(
-                    if track.liked { "♥" } else { "♡" },
-                    Style::new().fg(if track.liked { SPOTIFY_GREEN } else { TEXT_MUTED }),
-                ),
-            ]),
-            Line::from(Span::styled(track.artist.as_str(), Style::new().fg(TEXT_SECONDARY))),
-            Line::from(Span::styled(
-                format!("{} • {}", track.album, track.year),
-                Style::new().fg(TEXT_MUTED),
-            )),
-        ]
-    } else {
-        vec![Line::from(Span::styled(
-            "Sin reproducción",
-            Style::new().fg(TEXT_MUTED),
-        ))]
+    // Track metadata aligned cleanly with cover edges + right-aligned clickable ♥
+    let meta_rect = Rect {
+        x: info_area.x + x_pad,
+        y: info_area.y + if info_area.height >= 5 { 1 } else { 0 },
+        width: img_w,
+        height: info_area.height.saturating_sub(if info_area.height >= 5 { 1 } else { 0 }),
     };
-    frame.render_widget(
-        Paragraph::new(info).style(Style::new().bg(BG_PANEL)),
-        info_area,
-    );
+    if let Some(track) = app.playing_track() {
+        let title_str = track.title.clone();
+        let artist_str = track.artist.clone();
+        let album_str = if track.year.is_empty() {
+            track.album.clone()
+        } else {
+            format!("{} · {}", track.album, track.year)
+        };
+        let liked = track.liked;
 
-    let queue_block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::new().fg(BORDER_SUBTLE).bg(BG_ELEVATED))
-        .style(Style::new().bg(BG_ELEVATED))
-        .title(Span::styled(
-            " A continuación ",
+        if meta_rect.height >= 1 {
+            let [t_col, h_col] = Rect {
+                height: 1,
+                ..meta_rect
+            }
+            .layout(&Layout::horizontal([
+                Constraint::Fill(1),
+                Constraint::Length(2),
+            ]));
+            frame.render_widget(
+                Paragraph::new(Span::styled(
+                    truncate_ellipsis(&title_str, t_col.width as usize),
+                    Style::new().fg(TEXT_PRIMARY).bold(),
+                ))
+                .style(Style::new().bg(BG_PANEL)),
+                t_col,
+            );
+            app.hit_map.now_playing_heart = Some(h_col);
+            frame.render_widget(
+                Paragraph::new(Span::styled(
+                    if liked { " ♥" } else { " ♡" },
+                    Style::new().fg(if liked { SPOTIFY_GREEN } else { TEXT_MUTED }),
+                ))
+                .alignment(Alignment::Right)
+                .style(Style::new().bg(BG_PANEL)),
+                h_col,
+            );
+        }
+        if meta_rect.height >= 2 {
+            frame.render_widget(
+                Paragraph::new(Span::styled(
+                    truncate_ellipsis(&artist_str, meta_rect.width as usize),
+                    Style::new().fg(TEXT_SECONDARY),
+                ))
+                .style(Style::new().bg(BG_PANEL)),
+                Rect {
+                    y: meta_rect.y + 1,
+                    height: 1,
+                    ..meta_rect
+                },
+            );
+        }
+        if meta_rect.height >= 3 {
+            frame.render_widget(
+                Paragraph::new(Span::styled(
+                    truncate_ellipsis(&album_str, meta_rect.width as usize),
+                    Style::new().fg(TEXT_MUTED),
+                ))
+                .style(Style::new().bg(BG_PANEL)),
+                Rect {
+                    y: meta_rect.y + 2,
+                    height: 1,
+                    ..meta_rect
+                },
+            );
+        }
+    } else {
+        frame.render_widget(
+            Paragraph::new(vec![
+                Line::from(Span::styled(
+                    "Sin reproducción",
+                    Style::new().fg(TEXT_SECONDARY).bold(),
+                )),
+                Line::from(Span::styled(
+                    "Elige una canción",
+                    Style::new().fg(TEXT_MUTED),
+                )),
+            ])
+            .style(Style::new().bg(BG_PANEL)),
+            meta_rect,
+        );
+    }
+
+    // Modern borderless elevated card for "A continuación"
+    if queue_area.height < 3 {
+        return;
+    }
+    let card_bg = Color::Rgb(24, 24, 24);
+    let queue_card = Rect {
+        x: queue_area.x + x_pad,
+        y: queue_area.y,
+        width: img_w,
+        height: queue_area.height,
+    };
+    let top_pad = if queue_area.height >= 8 { 1 } else { 0 };
+    let card_block = Block::new()
+        .style(Style::new().bg(card_bg))
+        .padding(Padding::new(1, 1, top_pad, 0));
+    let queue_inner = card_block.inner(queue_card);
+    frame.render_widget(card_block, queue_card);
+
+    if queue_inner.height < 2 || queue_inner.width < 8 {
+        return;
+    }
+
+    let [q_hdr, q_div, q_list] = queue_inner.layout(&Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Fill(1),
+    ]));
+
+    let [qh_l, qh_r] = q_hdr.layout(&Layout::horizontal([
+        Constraint::Fill(1),
+        Constraint::Length(5),
+    ]));
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            "A continuación",
             Style::new().fg(TEXT_PRIMARY).bold(),
         ))
-        .padding(Padding::horizontal(1));
+        .style(Style::new().bg(card_bg)),
+        qh_l,
+    );
+    frame.render_widget(
+        Paragraph::new(Span::styled("Cola", Style::new().fg(TEXT_MUTED)))
+            .alignment(Alignment::Right)
+            .style(Style::new().bg(card_bg)),
+        qh_r,
+    );
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            "─".repeat(q_div.width as usize),
+            Style::new().fg(Color::Rgb(38, 38, 38)),
+        ))
+        .style(Style::new().bg(card_bg)),
+        q_div,
+    );
 
-    let queue_inner = queue_block.inner(queue_area);
-    let mut queue_lines = Vec::new();
-    let upcoming_ids: Vec<(usize, String, String)> = app
+    let upcoming: Vec<(usize, String, String, u64)> = app
         .upcoming_tracks()
         .into_iter()
-        .map(|t| (t.id, t.title.clone(), t.artist.clone()))
+        .map(|t| (t.id, t.title.clone(), t.artist.clone(), t.duration_secs))
         .collect();
-    let mut cur_y = queue_inner.y;
-    for (i, (tid, title, artist)) in upcoming_ids.iter().enumerate() {
+
+    if upcoming.is_empty() {
+        frame.render_widget(
+            Paragraph::new(Span::styled(
+                "Cola vacía",
+                Style::new().fg(TEXT_MUTED),
+            ))
+            .style(Style::new().bg(card_bg)),
+            q_list,
+        );
+        return;
+    }
+
+    let mut cur_y = q_list.y;
+    let max_y = q_list.y + q_list.height;
+    for (i, (tid, title, artist, dur)) in upcoming.iter().enumerate() {
         if i > 0 {
-            queue_lines.push(Line::from(""));
             cur_y = cur_y.saturating_add(1);
         }
-        if cur_y + 1 < queue_inner.y + queue_inner.height {
-            app.hit_map.queue_items.push((
-                Rect {
-                    x: queue_inner.x,
-                    y: cur_y,
-                    width: queue_inner.width,
-                    height: 2,
-                },
-                *tid,
-            ));
+        if cur_y + 1 >= max_y {
+            break;
         }
+        let item_rect = Rect {
+            x: q_list.x,
+            y: cur_y,
+            width: q_list.width,
+            height: 2,
+        };
+        app.hit_map.queue_items.push((item_rect, *tid));
+
+        let [idx_col, body_col, dur_col] = item_rect.layout(&Layout::horizontal([
+            Constraint::Length(2),
+            Constraint::Fill(1),
+            Constraint::Length(5),
+        ]));
+
+        let idx_span = if i == 0 {
+            Span::styled("▸", Style::new().fg(SPOTIFY_GREEN).bold())
+        } else {
+            Span::styled(format!("{}", i + 1), Style::new().fg(TEXT_MUTED))
+        };
+        frame.render_widget(
+            Paragraph::new(vec![Line::from(idx_span), Line::from("")])
+                .style(Style::new().bg(card_bg)),
+            idx_col,
+        );
+
+        let title_style = if i == 0 {
+            Style::new().fg(TEXT_PRIMARY).bold()
+        } else {
+            Style::new().fg(Color::Rgb(220, 220, 220))
+        };
+        frame.render_widget(
+            Paragraph::new(vec![
+                Line::from(Span::styled(
+                    truncate_ellipsis(title, body_col.width as usize),
+                    title_style,
+                )),
+                Line::from(Span::styled(
+                    truncate_ellipsis(artist, body_col.width as usize),
+                    Style::new().fg(TEXT_MUTED),
+                )),
+            ])
+            .style(Style::new().bg(card_bg)),
+            body_col,
+        );
+
+        frame.render_widget(
+            Paragraph::new(vec![
+                Line::from(Span::styled(
+                    format_mm_ss(*dur),
+                    Style::new().fg(TEXT_MUTED),
+                )),
+                Line::from(""),
+            ])
+            .alignment(Alignment::Right)
+            .style(Style::new().bg(card_bg)),
+            dur_col,
+        );
+
         cur_y = cur_y.saturating_add(2);
-        queue_lines.push(Line::from(Span::styled(
-            title.as_str(),
-            Style::new().fg(TEXT_PRIMARY).bold(),
-        )));
-        queue_lines.push(Line::from(Span::styled(
-            artist.as_str(),
-            Style::new().fg(TEXT_SECONDARY),
-        )));
     }
-    frame.render_widget(Paragraph::new(queue_lines).block(queue_block), queue_area);
 }
 
 const BG_DOCK: Color = Color::Rgb(13, 13, 13);
