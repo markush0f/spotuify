@@ -8,6 +8,10 @@
   A modern terminal Spotify client written in <strong>Rust</strong>, featuring a rich terminal UI (<code>ratatui</code> + <code>ratatui-image</code>) and a native high-fidelity audio engine (<code>librespot</code> + PipeWire <code>320k f32</code>).
 </p>
 
+<p align="center">
+  <img src="assets/screenshot.png" alt="Spotuify TUI Screenshot" width="900" />
+</p>
+
 ---
 
 ## Features
