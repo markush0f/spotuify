@@ -1,0 +1,104 @@
+---
+import { METRICS, REPO_URL } from '../data/spotuify';
+import TerminalDemo from './TerminalDemo.astro';
+---
+
+<section class="bg-pixel-grid relative overflow-hidden pt-10 pb-16 sm:pt-14 sm:pb-20">
+  <div
+    aria-hidden="true"
+    class="pointer-events-none absolute top-0 left-1/3 -z-10 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-spotify/10 blur-[130px]"
+  ></div>
+
+  <div class="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
+    <!-- Above-the-fold Split Hero: Copy Left, Live Terminal Right -->
+    <div class="grid grid-cols-1 items-center gap-10 xl:grid-cols-[minmax(380px,0.72fr)_1.28fr] xl:gap-10">
+      <!-- Left Column: Hero Copy & CTAs -->
+      <div class="text-left">
+        <div class="mb-5 inline-flex items-center gap-2 rounded border border-border-strong bg-panel px-3 py-1 text-xs text-text-secondary">
+          <span class="text-spotify">$</span>
+          <span>spotuify --help</span>
+          <span class="text-text-muted">|</span>
+          <span class="text-spotify">terminal music client</span>
+        </div>
+
+        <h1 class="text-3xl font-bold tracking-tight text-text-primary sm:text-4xl lg:text-[44px] lg:leading-[1.12]">
+          Spotify for your terminal.
+          <span class="mt-1.5 block text-spotify">
+            Fast. Crisp. 320 kbps.<span
+              class="cursor-blink ml-1 inline-block h-[0.82em] w-[0.46em] translate-y-[0.08em] bg-spotify align-baseline"
+              aria-hidden="true"></span>
+          </span>
+        </h1>
+
+        <p class="mt-5 max-w-xl text-sm leading-relaxed text-text-secondary">
+          Browse playlists, search the entire Spotify catalog, and stream high-fidelity audio
+          without ever leaving your terminal. Full mouse &amp; keyboard control with razor-sharp
+          album art.
+        </p>
+
+        <!-- Terminal Action Row -->
+        <div class="mt-7 flex flex-wrap items-center gap-2.5">
+          <a
+            href="#install"
+            class="inline-flex items-center gap-2 rounded bg-spotify px-4 py-2.5 text-xs font-bold text-black transition-colors hover:bg-spotify-bright"
+          >
+            <span>[ Install &amp; Run ]</span>
+            <span aria-hidden="true">→</span>
+          </a>
+
+          <button
+            type="button"
+            data-copy="cargo run -- --demo"
+            class="group inline-flex items-center gap-2 rounded border border-border-strong bg-panel px-3.5 py-2.5 text-xs text-text-primary transition-colors hover:border-spotify"
+          >
+            <span class="text-spotify">$</span>
+            <span>cargo run -- --demo</span>
+            <span
+              data-copy-label
+              class="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-text-muted transition-colors group-hover:text-text-primary"
+            >
+              copy
+            </span>
+          </button>
+
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 rounded border border-border-subtle bg-canvas px-3.5 py-2.5 text-xs text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
+          >
+            git clone ↗
+          </a>
+        </div>
+
+        <p class="mt-5 text-[11px] leading-relaxed text-text-muted">
+          <span class="text-spotify">&gt;</span> Interactive demo on the right — click inside and
+          try <span class="text-text-secondary">Tab</span>,
+          <span class="text-text-secondary">j/k</span>,
+          <span class="text-text-secondary">Enter</span>,
+          <span class="text-text-secondary">Space</span>,
+          <span class="text-text-secondary">/</span> search, or mouse controls.
+        </p>
+      </div>
+
+      <!-- Right Column: Live Interactive Spotuify Terminal -->
+      <div class="min-w-0">
+        <TerminalDemo />
+      </div>
+    </div>
+
+    <!-- Terminal-styled Spec Boxes -->
+    <div class="mx-auto mt-14 grid max-w-6xl grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+      {
+        METRICS.map((m) => (
+          <div class="rounded-md border border-border-subtle bg-panel p-4">
+            <div class="text-[10px] text-text-muted">{m.flag}</div>
+            <div class="mt-1.5 text-lg font-bold text-spotify">{m.value}</div>
+            <div class="mt-0.5 text-xs font-semibold text-text-primary">{m.label}</div>
+            <p class="mt-1.5 text-[11px] leading-relaxed text-text-muted">{m.detail}</p>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>

@@ -1,0 +1,140 @@
+---
+import { REPO_URL } from '../data/spotuify';
+
+const commands = [
+  {
+    label: '# Run with your Spotify account (OAuth login on first run)',
+    cmd: 'cargo run',
+  },
+  {
+    label: '# Try offline demo mode (no login or API required)',
+    cmd: 'cargo run -- --demo',
+  },
+  {
+    label: '# Build an optimized release binary',
+    cmd: 'cargo build --profile dist',
+  },
+  {
+    label: '# Log out and clear cached session',
+    cmd: 'cargo run -- --logout',
+  },
+];
+
+const envBlock = `SPOTUIFY_CLIENT_ID=your_client_id_here
+SPOTUIFY_REDIRECT_URI=http://127.0.0.1:8898/login`;
+---
+
+<section id="install" class="border-t border-border-subtle bg-[#060606] py-20 sm:py-24">
+  <div class="mx-auto max-w-6xl px-4 sm:px-6">
+    <div class="max-w-2xl">
+      <p class="text-xs font-semibold text-spotify">
+        <span class="text-text-muted">$</span> spotuify --install
+      </p>
+      <h2 class="mt-3 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
+        Up and playing in two minutes.
+      </h2>
+      <p class="mt-3 text-sm leading-relaxed text-text-secondary">
+        Clone the repository, try <code class="rounded bg-elevated px-1.5 py-0.5 text-xs text-spotify">--demo</code>
+        right away, or connect your Spotify Premium account.
+      </p>
+    </div>
+
+    <div class="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <!-- Left: Setup & Requirements -->
+      <div class="space-y-5 lg:col-span-6">
+        <div class="rounded-md border border-border-subtle bg-panel p-5">
+          <div class="border-b border-border-subtle pb-2.5 text-xs font-bold text-text-primary">
+            [01] SETUP SPOTIFY OAUTH
+          </div>
+          <ol class="mt-4 space-y-2.5 text-xs leading-relaxed text-text-secondary">
+            <li class="flex gap-2.5">
+              <span class="font-bold text-spotify">1.</span>
+              <span>
+                Clone <a href={REPO_URL} target="_blank" rel="noopener noreferrer" class="text-text-primary underline decoration-border-strong underline-offset-4 hover:text-spotify">markush0f/spotuify</a>.
+              </span>
+            </li>
+            <li class="flex gap-2.5">
+              <span class="font-bold text-spotify">2.</span>
+              <span>
+                Create an app in the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer" class="text-text-primary underline decoration-border-strong underline-offset-4 hover:text-spotify">Spotify Developer Dashboard</a>
+                with Redirect URI <code class="rounded bg-canvas px-1.5 py-0.5 text-[11px] text-text-primary">http://127.0.0.1:8898/login</code>.
+              </span>
+            </li>
+            <li class="flex gap-2.5">
+              <span class="font-bold text-spotify">3.</span>
+              <span>
+                Copy <code class="rounded bg-canvas px-1 py-0.5 text-[11px] text-text-primary">.env.example</code> to
+                <code class="rounded bg-canvas px-1 py-0.5 text-[11px] text-text-primary">.env</code> and paste your Client ID:
+              </span>
+            </li>
+          </ol>
+
+          <div class="mt-4 overflow-hidden rounded border border-border-strong bg-canvas">
+            <div class="flex items-center justify-between border-b border-border-subtle px-3 py-1.5">
+              <span class="text-[11px] text-text-muted">.env</span>
+              <button
+                type="button"
+                data-copy={envBlock}
+                class="rounded bg-elevated px-2 py-0.5 text-[10px] text-text-secondary transition-colors hover:text-text-primary"
+              >
+                <span data-copy-label>copy</span>
+              </button>
+            </div>
+            <pre class="overflow-x-auto p-3 text-xs leading-relaxed text-text-primary"><code>{envBlock}</code></pre>
+          </div>
+        </div>
+
+        <div class="rounded-md border border-border-subtle bg-panel p-5">
+          <div class="border-b border-border-subtle pb-2.5 text-xs font-bold text-text-primary">
+            [02] REQUIREMENTS
+          </div>
+          <ul class="mt-3.5 grid grid-cols-1 gap-2 text-xs text-text-secondary sm:grid-cols-2">
+            <li class="flex items-center gap-2">
+              <span class="text-spotify">&gt;</span> Spotify Premium account
+            </li>
+            <li class="flex items-center gap-2">
+              <span class="text-spotify">&gt;</span> Linux audio output
+            </li>
+            <li class="flex items-center gap-2">
+              <span class="text-spotify">&gt;</span> 24-bit truecolor terminal
+            </li>
+            <li class="flex items-center gap-2">
+              <span class="text-spotify">&gt;</span> Recent toolchain to build
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Right: Commands -->
+      <div class="lg:col-span-6">
+        <div class="h-full rounded-md border border-border-subtle bg-panel p-5">
+          <div class="border-b border-border-subtle pb-2.5 text-xs font-bold text-text-primary">
+            [03] LAUNCH COMMANDS
+          </div>
+          <div class="mt-4 space-y-3">
+            {
+              commands.map((item) => (
+                <div class="rounded border border-border-strong/80 bg-canvas p-3.5">
+                  <div class="text-[11px] text-text-muted">{item.label}</div>
+                  <div class="mt-1.5 flex items-center justify-between gap-3">
+                    <code class="text-xs text-text-primary">
+                      <span class="mr-2 text-spotify">$</span>
+                      {item.cmd}
+                    </code>
+                    <button
+                      type="button"
+                      data-copy={item.cmd}
+                      class="shrink-0 rounded bg-elevated px-2 py-0.5 text-[10px] text-text-secondary transition-colors hover:bg-surface hover:text-text-primary"
+                    >
+                      <span data-copy-label>copy</span>
+                    </button>
+                  </div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

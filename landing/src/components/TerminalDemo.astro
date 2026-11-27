@@ -1,0 +1,233 @@
+---
+// Real interactive terminal running the compiled Rust `spotuify --demo` binary
+// over WebSocket (/ws/tui) via xterm.js + @xterm/addon-image (iTerm2 full-res graphics).
+---
+
+<div
+  id="spotuify-live-terminal"
+  class="relative w-full overflow-hidden rounded-lg border border-border-strong bg-canvas shadow-[0_24px_80px_rgba(0,0,0,0.92),0_0_70px_rgba(29,185,84,0.1)]"
+>
+  <!-- Terminal Window Chrome -->
+  <div class="flex items-center justify-between border-b border-border-subtle bg-[#0a0a0a] px-4 py-2">
+    <div class="flex items-center gap-2">
+      <span class="h-2.5 w-2.5 rounded-full bg-[#ff5f56]/85"></span>
+      <span class="h-2.5 w-2.5 rounded-full bg-[#ffbd2e]/85"></span>
+      <span class="h-2.5 w-2.5 rounded-full bg-[#27c93f]/85"></span>
+    </div>
+
+    <div class="flex items-center gap-2 font-mono text-[11px] text-text-muted">
+      <span data-term-dot class="h-2 w-2 rounded-full bg-yellow-400"></span>
+      <span>spotuify --demo</span>
+      <span class="hidden rounded bg-elevated px-1.5 py-0.5 text-[10px] text-text-secondary sm:inline">
+        Interactive Session · Truecolor
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <span data-term-status class="hidden font-mono text-[10px] text-text-muted sm:inline">
+        Connecting…
+      </span>
+      <button
+        type="button"
+        data-term-restart
+        class="rounded border border-border-strong bg-elevated px-2 py-0.5 font-mono text-[10px] text-text-secondary transition-colors hover:border-spotify/70 hover:text-text-primary"
+      >
+        Restart
+      </button>
+    </div>
+  </div>
+
+  <!-- Live xterm.js Canvas -->
+  <div class="relative bg-canvas p-2">
+    <div
+      data-term-mount
+      class="h-[480px] w-full overflow-hidden sm:h-[520px] lg:h-[540px]"
+    ></div>
+
+    <!-- Disconnected / Exited Overlay -->
+    <div
+      data-term-overlay
+      class="pointer-events-none absolute inset-0 hidden flex-col items-center justify-center gap-3 bg-canvas/85 backdrop-blur-xs"
+    >
+      <p data-term-overlay-msg class="font-mono text-sm text-text-secondary">
+        Session ended.
+      </p>
+      <button
+        type="button"
+        data-term-reconnect
+        class="pointer-events-auto rounded-full bg-spotify px-5 py-2 font-mono text-xs font-bold text-black transition-colors hover:bg-spotify-bright"
+      >
+        Launch spotuify --demo
+      </button>
+    </div>
+  </div>
+</div>
+
+<style is:global>
+  #spotuify-live-terminal .xterm {
+    height: 100%;
+    padding: 2px;
+  }
+  #spotuify-live-terminal .xterm-viewport {
+    overflow: hidden !important;
+    background-color: #000000 !important;
+  }
+</style>
+
+<script>
+  import '@xterm/xterm/css/xterm.css';
+  import { Terminal } from '@xterm/xterm';
+  import { FitAddon } from '@xterm/addon-fit';
+  import { ImageAddon } from '@xterm/addon-image';
+
+  const root = document.getElementById('spotuify-live-terminal');
+  if (root) {
+    const mount = root.querySelector<HTMLDivElement>('[data-term-mount]')!;
+    const statusEl = root.querySelector<HTMLSpanElement>('[data-term-status]')!;
+    const dotEl = root.querySelector<HTMLSpanElement>('[data-term-dot]')!;
+    const restartBtn = root.querySelector<HTMLButtonElement>('[data-term-restart]')!;
+    const overlayEl = root.querySelector<HTMLDivElement>('[data-term-overlay]')!;
+    const overlayMsg = root.querySelector<HTMLParagraphElement>('[data-term-overlay-msg]')!;
+    const reconnectBtn = root.querySelector<HTMLButtonElement>('[data-term-reconnect]')!;
+
+    const setStatus = (state: 'connecting' | 'live' | 'closed', label: string) => {
+      statusEl.textContent = label;
+      dotEl.className = `h-2 w-2 rounded-full ${
+        state === 'live'
+          ? 'bg-spotify'
+          : state === 'connecting'
+            ? 'bg-yellow-400 animate-pulse'
+            : 'bg-text-muted'
+      }`;
+    };
+
+    const showOverlay = (msg: string | null) => {
+      if (!msg) {
+        overlayEl.classList.add('hidden');
+        overlayEl.classList.remove('flex');
+      } else {
+        overlayMsg.textContent = msg;
+        overlayEl.classList.remove('hidden');
+        overlayEl.classList.add('flex');
+      }
+    };
+
+    const term = new Terminal({
+      fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
+      fontSize: 11.5,
+      lineHeight: 1.0,
+      cursorBlink: false,
+      cursorStyle: 'bar',
+      cursorInactiveStyle: 'none',
+      scrollback: 0,
+      theme: {
+        background: '#000000',
+        foreground: '#ffffff',
+        cursor: '#000000',
+      },
+      allowProposedApi: true,
+    });
+
+    const fitAddon = new FitAddon();
+    const imageAddon = new ImageAddon({
+      enableSizeReports: true,
+      pixelLimit: 16777216,
+      sixelSupport: true,
+      sixelScrolling: true,
+      sixelPaletteLimit: 256,
+      iipSupport: true,
+      storageLimit: 128,
+      showPlaceholder: false,
+    });
+
+    term.loadAddon(fitAddon);
+    term.loadAddon(imageAddon);
+    term.open(mount);
+
+    let ws: WebSocket | null = null;
+    let resizeTimer: number | undefined;
+
+    const sendResize = () => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+      }
+    };
+
+    const connect = () => {
+      if (ws) {
+        ws.onclose = null;
+        ws.onerror = null;
+        ws.close();
+        ws = null;
+      }
+
+      showOverlay(null);
+      setStatus('connecting', 'Connecting…');
+      term.reset();
+      fitAddon.fit();
+
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${proto}//${window.location.host}/ws/tui?cols=${term.cols}&rows=${term.rows}`;
+      const socket = new WebSocket(url);
+      socket.binaryType = 'arraybuffer';
+      ws = socket;
+
+      socket.onopen = () => {
+        setStatus('live', `Live (${term.cols}×${term.rows})`);
+        sendResize();
+      };
+
+      socket.onmessage = (ev) => {
+        if (ev.data instanceof ArrayBuffer) {
+          term.write(new Uint8Array(ev.data));
+        } else if (typeof ev.data === 'string') {
+          term.write(ev.data);
+        }
+      };
+
+      socket.onerror = () => {
+        setStatus('closed', 'Offline');
+        showOverlay('Unable to reach the live TUI demo server.');
+      };
+
+      socket.onclose = (ev) => {
+        if (ws !== socket) return;
+        setStatus('closed', 'Disconnected');
+        const reason = ev.reason ? `Session ended (${ev.reason}).` : 'Demo session ended.';
+        showOverlay(reason);
+      };
+    };
+
+    term.onData((data) => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(data);
+      }
+    });
+
+    const ro = new ResizeObserver(() => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        fitAddon.fit();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          setStatus('live', `Live (${term.cols}×${term.rows})`);
+          sendResize();
+        }
+      }, 120);
+    });
+    ro.observe(mount);
+
+    restartBtn.addEventListener('click', () => {
+      connect();
+      term.focus();
+    });
+    reconnectBtn.addEventListener('click', () => {
+      connect();
+      term.focus();
+    });
+
+    document.fonts.ready.then(() => {
+      fitAddon.fit();
+      connect();
+    });
+  }
+</script>

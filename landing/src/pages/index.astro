@@ -1,0 +1,44 @@
+---
+import AudioPipeline from '../components/AudioPipeline.astro';
+import Controls from '../components/Controls.astro';
+import Features from '../components/Features.astro';
+import Footer from '../components/Footer.astro';
+import Hero from '../components/Hero.astro';
+import InstallSection from '../components/InstallSection.astro';
+import Navbar from '../components/Navbar.astro';
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout>
+  <Navbar />
+  <main>
+    <Hero />
+    <Features />
+    <AudioPipeline />
+    <Controls />
+    <InstallSection />
+  </main>
+  <Footer />
+</Layout>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const text = btn.dataset.copy;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        const label = btn.querySelector<HTMLElement>('[data-copy-label]');
+        if (label) {
+          const prev = label.textContent;
+          label.textContent = 'Copied!';
+          window.setTimeout(() => {
+            label.textContent = prev;
+          }, 1600);
+        }
+      } catch {
+        // Clipboard unavailable in insecure context; ignore gracefully
+      }
+    });
+  });
+</script>
