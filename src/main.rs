@@ -8,7 +8,8 @@ mod ui;
 
 use std::time::{Duration, Instant};
 
-use crossterm::event::{self, Event, KeyEventKind};
+use crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind};
+use crossterm::execute;
 use ratatui_image::picker::Picker;
 use ratatui_image::protocol::Protocol;
 use reqwest::Client;
@@ -18,6 +19,21 @@ use crate::app::{App, AppAction, Playlist, Track};
 use crate::covers::CoverSlot;
 use crate::player::{PlayerEvent, SpotifyPlayer};
 use crate::spotify_api::SpotifyApi;
+
+struct MouseCaptureGuard;
+
+impl MouseCaptureGuard {
+    fn enable() -> std::io::Result<Self> {
+        execute!(std::io::stdout(), EnableMouseCapture)?;
+        Ok(Self)
+    }
+}
+
+impl Drop for MouseCaptureGuard {
+    fn drop(&mut self) {
+        let _ = execute!(std::io::stdout(), DisableMouseCapture);
+    }
+}
 
 enum BackendEvent {
     Username(String),
@@ -81,6 +97,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut player = player;
     let cover_http = Client::new();
     ratatui::run(|terminal| {
+        let _mouse_guard = MouseCaptureGuard::enable()?;
         // Auto-detect best terminal graphics protocol (Kitty / Sixel / iTerm2 / Halfblocks)
         let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
         app.set_header_icons(player_icons::render_header_icons(&picker));
@@ -169,18 +186,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
-            terminal.draw(|frame| ui::draw(frame, &app))?;
+            terminal.draw(|frame| ui::draw(frame, &mut app))?;
 
             let timeout = tick_rate.saturating_sub(last_tick.elapsed());
             if event::poll(timeout)? {
-                if let Event::Key(key) = event::read()? {
-                    if key.kind == KeyEventKind::Press {
+                match event::read()? {
+                    Event::Key(key) if key.kind == KeyEventKind::Press => {
                         app.on_key(key);
                         if app.should_quit {
                             player.stop();
                             break;
                         }
                     }
+                    Event::Mouse(mouse) => {
+                        app.on_mouse(mouse);
+                    }
+                    _ => {}
                 }
             }
 
@@ -296,6 +317,7 @@ fn run_tui(
     _player: Option<SpotifyPlayer>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     ratatui::run(|terminal| {
+        let _mouse_guard = MouseCaptureGuard::enable()?;
         let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
         app.set_header_icons(player_icons::render_header_icons(&picker));
         let mut last_tick = Instant::now();
@@ -313,17 +335,21 @@ fn run_tui(
                 }
             }
 
-            terminal.draw(|frame| ui::draw(frame, &app))?;
+            terminal.draw(|frame| ui::draw(frame, &mut app))?;
 
             let timeout = tick_rate.saturating_sub(last_tick.elapsed());
             if event::poll(timeout)? {
-                if let Event::Key(key) = event::read()? {
-                    if key.kind == KeyEventKind::Press {
+                match event::read()? {
+                    Event::Key(key) if key.kind == KeyEventKind::Press => {
                         app.on_key(key);
                         if app.should_quit {
                             break;
                         }
                     }
+                    Event::Mouse(mouse) => {
+                        app.on_mouse(mouse);
+                    }
+                    _ => {}
                 }
             }
 
@@ -342,7 +368,9 @@ fn run_tui(
 mod tests {
     use super::*;
     use crate::app::Focus;
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use crossterm::event::{
+        KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    };
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
@@ -350,7 +378,16 @@ mod tests {
         KeyEvent::new(code, KeyModifiers::NONE)
     }
 
-    fn render_to_string(app: &App, width: u16, height: u16) -> String {
+    fn click(col: u16, row: u16) -> MouseEvent {
+        MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: col,
+            row,
+            modifiers: KeyModifiers::NONE,
+        }
+    }
+
+    fn render_to_string(app: &mut App, width: u16, height: u16) -> String {
         let backend = TestBackend::new(width, height);
         let mut terminal = Terminal::new(backend).unwrap();
         terminal.draw(|frame| ui::draw(frame, app)).unwrap();
@@ -369,18 +406,78 @@ mod tests {
     fn renders_full_and_compact_layouts() {
         let mut app = App::demo();
         app.set_header_icons(player_icons::render_header_icons(&Picker::halfblocks()));
-        let full = render_to_string(&app, 120, 35);
+        let full = render_to_string(&mut app, 120, 35);
         assert!(full.contains("Spotuify"));
         assert!(full.contains("Tu biblioteca"));
         assert!(full.contains("Daily Mix 1"));
         assert!(full.contains("Blinding Lights"));
         assert!(full.contains("A continuación"));
 
-        let compact = render_to_string(&app, 80, 24);
+        let compact = render_to_string(&mut app, 80, 24);
         assert!(compact.contains("Daily Mix 1"));
         assert!(!compact.contains("A continuación"));
 
-        let _tiny = render_to_string(&app, 40, 15);
+        let _tiny = render_to_string(&mut app, 40, 15);
+    }
+
+    #[test]
+    fn supports_mouse_clicks_scrubbing_and_scrolling() {
+        let mut app = App::demo();
+        let picker = Picker::halfblocks();
+        app.set_header_icons(player_icons::render_header_icons(&picker));
+        let _ = render_to_string(&mut app, 120, 35);
+
+        // Click search box -> focuses Search
+        let sb = app.hit_map.search_box.unwrap();
+        app.on_mouse(click(sb.x + 2, sb.y + 1));
+        assert_eq!(app.focus, Focus::Search);
+
+        // Click Home -> exits Search and restores Tracks focus
+        let home = app.hit_map.home_btn.unwrap();
+        app.on_mouse(click(home.x + 1, home.y + 1));
+        assert_eq!(app.focus, Focus::Tracks);
+
+        // Click 3rd playlist card in sidebar -> switches active playlist
+        let (card, p_idx) = app.hit_map.playlist_cards[2];
+        app.on_mouse(click(card.x + 2, card.y));
+        assert_eq!(app.active_playlist, p_idx);
+
+        // Re-render to refresh hit rects for new playlist
+        let _ = render_to_string(&mut app, 120, 35);
+
+        // Click play/pause in player bar -> toggles playback
+        let was_playing = app.is_playing;
+        let play_r = app.hit_map.transport_play.unwrap();
+        app.on_mouse(click(play_r.x + 1, play_r.y));
+        assert_eq!(app.is_playing, !was_playing);
+
+        // Click midpoint of progress scrubber -> seeks to ~50%
+        let scrub = app.hit_map.scrubber_bar.unwrap();
+        app.on_mouse(click(scrub.x + scrub.width / 2, scrub.y));
+        let dur = app.playing_track().unwrap().duration_secs as f64;
+        assert!((app.elapsed_secs - dur * 0.5).abs() < 3.0);
+
+        // Click volume slider -> updates volume
+        let vol = app.hit_map.volume_slider.unwrap();
+        app.on_mouse(click(vol.x, vol.y));
+        assert_eq!(app.volume, 0);
+        app.on_mouse(click(vol.x + vol.width - 1, vol.y));
+        assert_eq!(app.volume, 100);
+
+        // Click mute badge -> toggles mute
+        let mute_r = app.hit_map.volume_mute.unwrap();
+        app.on_mouse(click(mute_r.x + 1, mute_r.y));
+        assert!(app.muted);
+
+        // Scroll down over track list -> advances selected_track_row
+        let tr = app.hit_map.tracks_area.unwrap();
+        app.on_mouse(MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: tr.x + 2,
+            row: tr.y + 3,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(app.selected_track_row, 1);
     }
 
     #[test]

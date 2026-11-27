@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::layout::Rect;
 use ratatui::style::Color;
+use ratatui::widgets::TableState;
 use ratatui_image::protocol::Protocol;
 
 use crate::covers::CoverSlot;
@@ -14,6 +16,54 @@ pub enum Focus {
     Sidebar,
     Tracks,
     Search,
+}
+
+#[derive(Default, Debug, Clone)]
+pub struct UiHitMap {
+    pub nav_back: Option<Rect>,
+    pub nav_fwd: Option<Rect>,
+    pub home_btn: Option<Rect>,
+    pub search_box: Option<Rect>,
+    pub search_hint: Option<Rect>,
+
+    pub sidebar_area: Option<Rect>,
+    pub playlist_cards: Vec<(Rect, usize)>,
+
+    pub banner_play_btn: Option<Rect>,
+    pub banner_heart_btn: Option<Rect>,
+
+    pub tracks_area: Option<Rect>,
+    pub track_rows: Vec<(Rect, usize)>,
+    pub track_play_cells: Vec<(Rect, usize)>,
+    pub track_heart_cells: Vec<(Rect, usize)>,
+
+    pub queue_items: Vec<(Rect, usize)>,
+
+    pub scrubber_bar: Option<Rect>,
+    pub transport_shuffle: Option<Rect>,
+    pub transport_prev: Option<Rect>,
+    pub transport_play: Option<Rect>,
+    pub transport_next: Option<Rect>,
+    pub transport_repeat: Option<Rect>,
+    pub player_heart: Option<Rect>,
+    pub volume_area: Option<Rect>,
+    pub volume_slider: Option<Rect>,
+    pub volume_mute: Option<Rect>,
+}
+
+impl UiHitMap {
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+}
+
+fn rect_contains(rect: Rect, col: u16, row: u16) -> bool {
+    rect.width > 0
+        && rect.height > 0
+        && col >= rect.x
+        && col < rect.x.saturating_add(rect.width)
+        && row >= rect.y
+        && row < rect.y.saturating_add(rect.height)
 }
 
 #[derive(Clone, Debug)]
@@ -98,6 +148,8 @@ pub struct App {
     transport_icons: HashMap<(bool, bool, bool), Protocol>,
     header_icons: Option<HeaderIcons>,
     requested_covers: HashSet<(CoverSlot, String)>,
+    pub hit_map: UiHitMap,
+    pub track_table_state: TableState,
 }
 
 impl App {
@@ -132,6 +184,8 @@ impl App {
             transport_icons: HashMap::new(),
             header_icons: None,
             requested_covers: HashSet::new(),
+            hit_map: UiHitMap::default(),
+            track_table_state: TableState::default(),
         }
     }
 
@@ -166,6 +220,8 @@ impl App {
             transport_icons: HashMap::new(),
             header_icons: None,
             requested_covers: HashSet::new(),
+            hit_map: UiHitMap::default(),
+            track_table_state: TableState::default(),
         };
 
         let demo_tracks = vec![
@@ -880,6 +936,341 @@ impl App {
         } else if self.selected_track_row >= len {
             self.selected_track_row = len - 1;
         }
+    }
+
+    pub fn on_mouse(&mut self, mouse: MouseEvent) {
+        let col = mouse.column;
+        let row = mouse.row;
+        let hit = self.hit_map.clone();
+
+        match mouse.kind {
+            MouseEventKind::ScrollUp => {
+                if hit.sidebar_area.is_some_and(|r| rect_contains(r, col, row)) {
+                    let len = self.playlists.len();
+                    if len > 0 {
+                        self.selected_playlist = self.selected_playlist.saturating_sub(1);
+                    }
+                } else if hit.volume_area.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.set_volume_level((self.volume + 5).min(100));
+                } else if hit.tracks_area.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.selected_track_row = self.selected_track_row.saturating_sub(1);
+                }
+            }
+            MouseEventKind::ScrollDown => {
+                if hit.sidebar_area.is_some_and(|r| rect_contains(r, col, row)) {
+                    let len = self.playlists.len();
+                    if len > 0 {
+                        self.selected_playlist = (self.selected_playlist + 1).min(len - 1);
+                    }
+                } else if hit.volume_area.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.set_volume_level(self.volume.saturating_sub(5));
+                } else if hit.tracks_area.is_some_and(|r| rect_contains(r, col, row)) {
+                    let len = self.visible_tracks().len();
+                    if len > 0 {
+                        self.selected_track_row = (self.selected_track_row + 1).min(len - 1);
+                    }
+                }
+            }
+            MouseEventKind::Drag(MouseButton::Left) => {
+                if let Some(r) = hit.scrubber_bar {
+                    if rect_contains(r, col, row) {
+                        let ratio = if r.width > 1 {
+                            (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
+                        } else {
+                            0.0
+                        };
+                        self.seek_to_ratio(ratio);
+                        return;
+                    }
+                }
+                if let Some(r) = hit.volume_slider {
+                    if rect_contains(r, col, row) {
+                        let ratio = if r.width > 1 {
+                            (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
+                        } else {
+                            0.0
+                        };
+                        self.set_volume_level((ratio * 100.0).round().clamp(0.0, 100.0) as u8);
+                    }
+                }
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                // Header: search hint badge (Esc ✕ / ↵ Buscar)
+                if let Some(r) = hit.search_hint {
+                    if rect_contains(r, col, row) {
+                        if self.focus == Focus::Search && !self.demo_mode && !self.search_query.trim().is_empty() {
+                            self.on_search_key(KeyCode::Enter);
+                        } else if !self.search_query.is_empty() || self.search_results_ids.is_some() {
+                            self.search_query.clear();
+                            self.search_results_ids = None;
+                            self.focus = Focus::Tracks;
+                            self.clamp_track_selection();
+                        } else {
+                            self.focus = Focus::Search;
+                        }
+                        return;
+                    }
+                }
+
+                // Header: search input box
+                if hit.search_box.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.focus = Focus::Search;
+                    return;
+                }
+
+                // Clicking outside search exits Search focus
+                if self.focus == Focus::Search {
+                    self.focus = Focus::Tracks;
+                }
+
+                // Header: Home button
+                if hit.home_btn.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.search_query.clear();
+                    self.search_results_ids = None;
+                    self.focus = Focus::Tracks;
+                    self.clamp_track_selection();
+                    return;
+                }
+
+                // Header: Nav back / forward chevrons
+                if hit.nav_back.is_some_and(|r| rect_contains(r, col, row)) {
+                    if !self.search_query.is_empty() || self.search_results_ids.is_some() {
+                        self.search_query.clear();
+                        self.search_results_ids = None;
+                        self.clamp_track_selection();
+                    } else if !self.playlists.is_empty() {
+                        let prev = wrap_step(self.active_playlist, -1, self.playlists.len());
+                        self.select_and_activate_playlist(prev);
+                    }
+                    return;
+                }
+                if hit.nav_fwd.is_some_and(|r| rect_contains(r, col, row)) {
+                    if !self.playlists.is_empty() {
+                        let next = wrap_step(self.active_playlist, 1, self.playlists.len());
+                        self.select_and_activate_playlist(next);
+                    }
+                    return;
+                }
+
+                // Sidebar: playlist cards
+                for (r, p_idx) in hit.playlist_cards {
+                    if rect_contains(r, col, row) {
+                        self.select_and_activate_playlist(p_idx);
+                        return;
+                    }
+                }
+                if hit.sidebar_area.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.focus = Focus::Sidebar;
+                    return;
+                }
+
+                // Banner: Play/Pause pill & Heart
+                if hit.banner_play_btn.is_some_and(|r| rect_contains(r, col, row)) {
+                    if self.playing_track_id.is_some() && self.playing_playlist == self.active_playlist {
+                        self.toggle_play_pause();
+                    } else if let Some(first_id) = self.visible_tracks().first().map(|t| t.id) {
+                        self.play_track_by_id(first_id, self.active_playlist);
+                    }
+                    return;
+                }
+                if hit.banner_heart_btn.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.toggle_like_selected();
+                    return;
+                }
+
+                // Track table: heart column toggles like immediately
+                for (r, row_idx) in hit.track_heart_cells {
+                    if rect_contains(r, col, row) {
+                        if let Some(track_id) = self.visible_tracks().get(row_idx).map(|t| t.id) {
+                            self.toggle_like_track_id(track_id);
+                        }
+                        return;
+                    }
+                }
+                // Track table: # / play column plays immediately
+                for (r, row_idx) in hit.track_play_cells {
+                    if rect_contains(r, col, row) {
+                        self.focus = Focus::Tracks;
+                        self.selected_track_row = row_idx;
+                        if let Some(track_id) = self.visible_tracks().get(row_idx).map(|t| t.id) {
+                            self.play_track_by_id(track_id, self.active_playlist);
+                        }
+                        return;
+                    }
+                }
+                // Track table: clicking a row selects it; clicking an already-selected row plays it
+                for (r, row_idx) in hit.track_rows {
+                    if rect_contains(r, col, row) {
+                        let already_selected =
+                            self.focus == Focus::Tracks && self.selected_track_row == row_idx;
+                        self.focus = Focus::Tracks;
+                        self.selected_track_row = row_idx;
+                        if already_selected {
+                            if let Some(track_id) = self.visible_tracks().get(row_idx).map(|t| t.id) {
+                                self.play_track_by_id(track_id, self.active_playlist);
+                            }
+                        }
+                        return;
+                    }
+                }
+
+                // Now Playing queue: click upcoming track to play it
+                for (r, track_id) in hit.queue_items {
+                    if rect_contains(r, col, row) {
+                        self.play_track_by_id(track_id, self.playing_playlist);
+                        return;
+                    }
+                }
+
+                // Player bar: scrubber
+                if let Some(r) = hit.scrubber_bar {
+                    if rect_contains(r, col, row) {
+                        let ratio = if r.width > 1 {
+                            (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
+                        } else {
+                            0.0
+                        };
+                        self.seek_to_ratio(ratio);
+                        return;
+                    }
+                }
+
+                // Player bar: transport controls
+                if hit.transport_shuffle.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.shuffle = !self.shuffle;
+                    return;
+                }
+                if hit.transport_prev.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.prev_track();
+                    return;
+                }
+                if hit.transport_play.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.toggle_play_pause();
+                    return;
+                }
+                if hit.transport_next.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.next_track();
+                    return;
+                }
+                if hit.transport_repeat.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.repeat = !self.repeat;
+                    return;
+                }
+
+                // Player bar: like heart on playing track
+                if hit.player_heart.is_some_and(|r| rect_contains(r, col, row)) {
+                    if let Some(id) = self.playing_track_id {
+                        self.toggle_like_track_id(id);
+                    }
+                    return;
+                }
+
+                // Player bar: volume slider & mute
+                if let Some(r) = hit.volume_slider {
+                    if rect_contains(r, col, row) {
+                        let ratio = if r.width > 1 {
+                            (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
+                        } else {
+                            0.0
+                        };
+                        self.set_volume_level((ratio * 100.0).round().clamp(0.0, 100.0) as u8);
+                        return;
+                    }
+                }
+                if hit.volume_mute.is_some_and(|r| rect_contains(r, col, row)) {
+                    self.muted = !self.muted;
+                    self.pending_actions.push(AppAction::SetVolume {
+                        volume: self.volume,
+                        muted: self.muted,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn toggle_play_pause(&mut self) {
+        if self.playing_track_id.is_some() {
+            self.is_playing = !self.is_playing;
+            self.pending_actions.push(if self.is_playing {
+                AppAction::Resume
+            } else {
+                AppAction::Pause
+            });
+        } else if let Some(first_id) = self.visible_tracks().first().map(|t| t.id) {
+            self.play_track_by_id(first_id, self.active_playlist);
+        }
+    }
+
+    fn play_track_by_id(&mut self, track_id: usize, playlist_idx: usize) {
+        let Some((spotify_id, title)) = self
+            .tracks
+            .get(track_id)
+            .map(|t| (t.spotify_id.clone(), t.title.clone()))
+        else {
+            return;
+        };
+        self.playing_track_id = Some(track_id);
+        self.playing_playlist = playlist_idx;
+        self.elapsed_secs = 0.0;
+        self.is_playing = true;
+        if !self.demo_mode {
+            self.status_message = Some(format!("Reproduciendo {title}"));
+        }
+        self.pending_actions.push(AppAction::PlayTrack { spotify_id });
+    }
+
+    fn toggle_like_track_id(&mut self, track_id: usize) {
+        if let Some(track) = self.tracks.get_mut(track_id) {
+            track.liked = !track.liked;
+            let spotify_id = track.spotify_id.clone();
+            let liked = track.liked;
+            self.pending_actions
+                .push(AppAction::SetLike { spotify_id, liked });
+        }
+        self.clamp_track_selection();
+    }
+
+    fn select_and_activate_playlist(&mut self, playlist_idx: usize) {
+        if playlist_idx >= self.playlists.len() {
+            return;
+        }
+        self.selected_playlist = playlist_idx;
+        self.active_playlist = playlist_idx;
+        self.selected_track_row = 0;
+        self.search_query.clear();
+        self.search_results_ids = None;
+        self.focus = Focus::Tracks;
+
+        if let Some(p) = self.playlists.get(self.active_playlist) {
+            if !p.tracks_loaded && !self.demo_mode {
+                self.status_message = Some(format!("Cargando {}...", p.name));
+                self.pending_actions.push(AppAction::LoadPlaylist {
+                    playlist_idx: self.active_playlist,
+                    spotify_id: p.spotify_id.clone(),
+                    is_liked: p.is_liked_collection,
+                });
+            }
+        }
+    }
+
+    fn seek_to_ratio(&mut self, ratio: f64) {
+        let Some(track) = self.playing_track() else {
+            return;
+        };
+        let max = track.duration_secs as f64;
+        self.elapsed_secs = (ratio.clamp(0.0, 1.0) * max).clamp(0.0, max);
+        self.pending_actions
+            .push(AppAction::SeekMs((self.elapsed_secs * 1000.0) as u32));
+    }
+
+    fn set_volume_level(&mut self, volume: u8) {
+        self.muted = false;
+        self.volume = volume.min(100);
+        self.pending_actions.push(AppAction::SetVolume {
+            volume: self.volume,
+            muted: self.muted,
+        });
     }
 }
 

@@ -3,7 +3,7 @@ use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, BorderType, Cell, Padding, Paragraph, Row, Table, TableState,
+    Block, BorderType, Cell, Padding, Paragraph, Row, Table,
 };
 use ratatui_image::Image;
 
@@ -27,7 +27,8 @@ const TEXT_MUTED: Color = Color::Rgb(115, 115, 115);
 const BORDER_SUBTLE: Color = Color::Rgb(42, 42, 42);
 const BORDER_SEARCH: Color = Color::Rgb(56, 56, 56);
 
-pub fn draw(frame: &mut Frame, app: &App) {
+pub fn draw(frame: &mut Frame, app: &mut App) {
+    app.hit_map.clear();
     let area = frame.area();
     frame.render_widget(Block::new().style(Style::new().bg(BG_CANVAS)), area);
 
@@ -66,7 +67,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     draw_player_bar(frame, player, app);
 }
 
-fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
     if area.width < 12 || area.height < 3 {
         return;
     }
@@ -82,7 +83,6 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         return;
     }
 
-    let icons = app.header_icons();
     let searching = app.focus == Focus::Search
         || !app.search_query.is_empty()
         || app.search_results_ids.is_some();
@@ -107,7 +107,7 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     let mut left_x = left.x;
     let left_end = left.x + left.width;
 
-    if let Some(proto) = icons.and_then(|i| i.logo.as_ref()) {
+    if let Some(proto) = app.header_icons().and_then(|i| i.logo.as_ref()) {
         if left_x + HEADER_ICON_COLS <= left_end {
             frame.render_widget(
                 Image::new(proto),
@@ -152,18 +152,27 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         left_x += brand_w + 1;
     }
 
-    if let Some(proto) = icons.and_then(|i| i.nav_arrows.as_ref()) {
+    let mut nav_rect: Option<Rect> = None;
+    if let Some(proto) = app.header_icons().and_then(|i| i.nav_arrows.as_ref()) {
         if left_x + HEADER_NAV_COLS <= left_end {
-            frame.render_widget(
-                Image::new(proto),
-                Rect {
-                    x: left_x,
-                    y: left.y,
-                    width: HEADER_NAV_COLS,
-                    height: HEADER_ICON_ROWS,
-                },
-            );
+            let r = Rect {
+                x: left_x,
+                y: left.y,
+                width: HEADER_NAV_COLS,
+                height: HEADER_ICON_ROWS,
+            };
+            frame.render_widget(Image::new(proto), r);
+            nav_rect = Some(r);
         }
+    }
+    if let Some(r) = nav_rect {
+        let half = r.width / 2;
+        app.hit_map.nav_back = Some(Rect { width: half, ..r });
+        app.hit_map.nav_fwd = Some(Rect {
+            x: r.x + half,
+            width: r.width.saturating_sub(half),
+            ..r
+        });
     }
 
     // --- Center: Home circular vector button + rounded search pill ---
@@ -174,7 +183,8 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
             Constraint::Length(1),
             Constraint::Fill(1),
         ]));
-        let home_proto = icons.and_then(|i| {
+        app.hit_map.home_btn = Some(home_col);
+        let home_proto = app.header_icons().and_then(|i| {
             if searching {
                 i.home_inactive.as_ref()
             } else {
@@ -209,6 +219,8 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     } else {
         center
     };
+
+    app.hit_map.search_box = Some(search_box);
 
     let search_focused = app.focus == Focus::Search;
     let search_bg = if search_focused {
@@ -258,7 +270,7 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
                 Constraint::Length(hint_w),
             ]));
 
-        let search_proto = icons.and_then(|i| {
+        let search_proto = app.header_icons().and_then(|i| {
             if search_focused {
                 i.search_active.as_ref()
             } else {
@@ -312,6 +324,7 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         );
 
         if let Some((label, style)) = hint_text {
+            app.hit_map.search_hint = Some(hint_col);
             frame.render_widget(
                 Paragraph::new(Span::styled(label, style))
                     .alignment(Alignment::Right)
@@ -323,8 +336,9 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
 
     // --- Right: Optional DEMO pill + username + circular vector profile avatar ---
     let mut right_end = right.x + right.width;
+    let has_profile_icon = app.header_icons().and_then(|i| i.profile.as_ref()).is_some();
 
-    if let Some(proto) = icons.and_then(|i| i.profile.as_ref()) {
+    if let Some(proto) = app.header_icons().and_then(|i| i.profile.as_ref()) {
         if right_end >= right.x + HEADER_ICON_COLS {
             let x = right_end - HEADER_ICON_COLS;
             frame.render_widget(
@@ -350,7 +364,7 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
             ));
             spans.push(Span::raw(" "));
         }
-        if icons.and_then(|i| i.profile.as_ref()).is_none() {
+        if !has_profile_icon {
             spans.push(Span::styled("● ", Style::new().fg(SPOTIFY_GREEN)));
         }
         let used: usize = spans.iter().map(|s| s.content.chars().count()).sum();
@@ -384,7 +398,8 @@ fn panel_block<'a>(title: impl Into<Line<'a>>, focused: bool) -> Block<'a> {
         .title(title)
 }
 
-fn draw_sidebar(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
+    app.hit_map.sidebar_area = Some(area);
     let lib_focused = app.focus == Focus::Sidebar;
     let lib_block = panel_block(
         Line::from(Span::styled(
@@ -450,6 +465,7 @@ fn draw_sidebar(frame: &mut Frame, area: Rect, app: &App) {
             width: list_area.width,
             height: 2,
         };
+        app.hit_map.playlist_cards.push((card_rect, p_idx));
 
         let p = &app.playlists[p_idx];
         let is_active = p_idx == app.active_playlist && app.search_results_ids.is_none();
@@ -551,7 +567,7 @@ fn truncate_ellipsis(s: &str, max_chars: usize) -> String {
     out
 }
 
-fn draw_main(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_main(frame: &mut Frame, area: Rect, app: &mut App) {
     let outer = panel_block(Line::default(), app.focus == Focus::Tracks);
     let inner = outer.inner(area);
     frame.render_widget(outer, area);
@@ -565,7 +581,7 @@ fn draw_main(frame: &mut Frame, area: Rect, app: &App) {
     draw_track_table(frame, tracks_area, app);
 }
 
-fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
     let banner_block = Block::new()
         .style(Style::new().bg(BG_BANNER))
         .padding(Padding::new(2, 2, 1, 0));
@@ -664,6 +680,25 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &App) {
     } else {
         "  ▶ Reproducir  "
     };
+    let play_btn_w = play_btn.chars().count() as u16;
+    if meta_area.height >= 5 {
+        let btn_y = meta_area.y + 4;
+        app.hit_map.banner_play_btn = Some(Rect {
+            x: meta_area.x,
+            y: btn_y,
+            width: play_btn_w.min(meta_area.width),
+            height: 1,
+        });
+        let heart_x = meta_area.x + play_btn_w + 3;
+        if heart_x < meta_area.x + meta_area.width {
+            app.hit_map.banner_heart_btn = Some(Rect {
+                x: heart_x,
+                y: btn_y,
+                width: 2.min((meta_area.x + meta_area.width).saturating_sub(heart_x)),
+                height: 1,
+            });
+        }
+    }
 
     let meta = vec![
         Line::from(Span::styled(badge, Style::new().fg(TEXT_PRIMARY).bold())),
@@ -698,10 +733,12 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-fn draw_track_table(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
+    app.hit_map.tracks_area = Some(area);
     let table_block = Block::new()
         .style(Style::new().bg(BG_PANEL))
         .padding(Padding::new(2, 2, 1, 0));
+    let table_inner = table_block.inner(area);
 
     let visible = app.visible_tracks();
     if visible.is_empty() {
@@ -794,26 +831,69 @@ fn draw_track_table(frame: &mut Frame, area: Rect, app: &App) {
         })
         .collect();
 
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Length(3),
-            Constraint::Fill(3),
-            Constraint::Fill(2),
-            Constraint::Length(2),
-            Constraint::Length(6),
-        ],
-    )
-    .header(header)
-    .block(table_block)
-    .column_spacing(2);
+    let visible_len = visible.len();
+    let col_constraints = [
+        Constraint::Length(3),
+        Constraint::Fill(3),
+        Constraint::Fill(2),
+        Constraint::Length(2),
+        Constraint::Length(6),
+    ];
+    let table = Table::new(rows, col_constraints)
+        .header(header)
+        .block(table_block)
+        .column_spacing(2);
 
-    let mut state = TableState::default();
-    state.select(Some(app.selected_track_row));
-    frame.render_stateful_widget(table, area, &mut state);
+    let mut table_state = app.track_table_state.clone();
+    table_state.select(Some(app.selected_track_row));
+    frame.render_stateful_widget(table, area, &mut table_state);
+    app.track_table_state = table_state;
+
+    // Record exact hit rects for each visible row, its play/# cell, and its ♥ cell
+    let offset = app.track_table_state.offset();
+    // Header row (1) + bottom_margin (1) = 2 rows before first data row
+    let rows_start_y = table_inner.y.saturating_add(2);
+    let rows_avail_h = table_inner.height.saturating_sub(2);
+    let [c_num, _c_title, _c_album, c_heart, _c_dur] =
+        table_inner.layout(&Layout::horizontal(col_constraints).spacing(2));
+
+    for i in 0..rows_avail_h as usize {
+        let row_idx = offset + i;
+        if row_idx >= visible_len {
+            break;
+        }
+        let y = rows_start_y + i as u16;
+        app.hit_map.track_rows.push((
+            Rect {
+                x: table_inner.x,
+                y,
+                width: table_inner.width,
+                height: 1,
+            },
+            row_idx,
+        ));
+        app.hit_map.track_play_cells.push((
+            Rect {
+                x: c_num.x,
+                y,
+                width: c_num.width,
+                height: 1,
+            },
+            row_idx,
+        ));
+        app.hit_map.track_heart_cells.push((
+            Rect {
+                x: c_heart.x,
+                y,
+                width: c_heart.width.max(2),
+                height: 1,
+            },
+            row_idx,
+        ));
+    }
 }
 
-fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &mut App) {
     let playlist_name = app
         .playlists
         .get(app.playing_playlist)
@@ -930,17 +1010,37 @@ fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &App) {
         ))
         .padding(Padding::horizontal(1));
 
+    let queue_inner = queue_block.inner(queue_area);
     let mut queue_lines = Vec::new();
-    for (i, t) in app.upcoming_tracks().into_iter().enumerate() {
+    let upcoming_ids: Vec<(usize, String, String)> = app
+        .upcoming_tracks()
+        .into_iter()
+        .map(|t| (t.id, t.title.clone(), t.artist.clone()))
+        .collect();
+    let mut cur_y = queue_inner.y;
+    for (i, (tid, title, artist)) in upcoming_ids.iter().enumerate() {
         if i > 0 {
             queue_lines.push(Line::from(""));
+            cur_y = cur_y.saturating_add(1);
         }
+        if cur_y + 1 < queue_inner.y + queue_inner.height {
+            app.hit_map.queue_items.push((
+                Rect {
+                    x: queue_inner.x,
+                    y: cur_y,
+                    width: queue_inner.width,
+                    height: 2,
+                },
+                *tid,
+            ));
+        }
+        cur_y = cur_y.saturating_add(2);
         queue_lines.push(Line::from(Span::styled(
-            t.title.as_str(),
+            title.as_str(),
             Style::new().fg(TEXT_PRIMARY).bold(),
         )));
         queue_lines.push(Line::from(Span::styled(
-            t.artist.as_str(),
+            artist.as_str(),
             Style::new().fg(TEXT_SECONDARY),
         )));
     }
@@ -951,7 +1051,7 @@ const BG_DOCK: Color = Color::Rgb(13, 13, 13);
 const PROGRESS_GLOW: Color = Color::Rgb(92, 236, 142);
 const PROGRESS_TRACK: Color = Color::Rgb(42, 42, 42);
 
-fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
     if area.width == 0 || area.height == 0 {
         return;
     }
@@ -1022,6 +1122,7 @@ fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
             Style::new().fg(PROGRESS_TRACK),
         ))
     };
+    app.hit_map.scrubber_bar = Some(scrubber_row);
     frame.render_widget(
         Paragraph::new(scrubber_line).style(Style::new().bg(BG_CANVAS)),
         scrubber_row,
@@ -1118,8 +1219,19 @@ fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
     };
 
     let text_w = text_col.width as usize;
+    let mut player_heart_rect: Option<Rect> = None;
     let track_lines = if let Some(track) = app.playing_track() {
         let title_max = text_w.saturating_sub(3);
+        let title_disp = truncate_ellipsis(&track.title, title_max);
+        let heart_x = text_col.x + title_disp.chars().count() as u16 + 2;
+        if heart_x < text_col.x + text_col.width {
+            player_heart_rect = Some(Rect {
+                x: heart_x,
+                y: text_col.y,
+                width: 2.min((text_col.x + text_col.width).saturating_sub(heart_x)),
+                height: 1,
+            });
+        }
         let subtitle = if track.album.is_empty() {
             track.artist.clone()
         } else {
@@ -1127,10 +1239,7 @@ fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
         };
         vec![
             Line::from(vec![
-                Span::styled(
-                    truncate_ellipsis(&track.title, title_max),
-                    Style::new().fg(TEXT_PRIMARY).bold(),
-                ),
+                Span::styled(title_disp, Style::new().fg(TEXT_PRIMARY).bold()),
                 Span::raw("  "),
                 Span::styled(
                     if track.liked { "♥" } else { "♡" },
@@ -1158,20 +1267,30 @@ fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(track_lines).style(Style::new().bg(BG_DOCK)),
         text_col,
     );
+    app.hit_map.player_heart = player_heart_rect;
 
     // Center: High-res vector-rendered Spotify transport icons (via Kitty/Sixel/iTerm2/Halfblocks)
     // with clean Unicode fallback when no graphics protocol is active
     let has_track = app.playing_track().is_some();
     if use_gfx_icons {
+        let img_rect = Rect {
+            x: center.x,
+            y: center.y,
+            width: center.width.min(TRANSPORT_COLS),
+            height: center.height.min(TRANSPORT_ROWS),
+        };
         if let Some(proto) = app.active_transport_icon() {
-            let img_rect = Rect {
-                x: center.x,
-                y: center.y,
-                width: center.width.min(TRANSPORT_COLS),
-                height: center.height.min(TRANSPORT_ROWS),
-            };
             frame.render_widget(Image::new(proto), img_rect);
         }
+        // 5 horizontal hit zones matching the 26-col vector transport layout
+        let x0 = img_rect.x;
+        let y0 = img_rect.y;
+        let h = img_rect.height;
+        app.hit_map.transport_shuffle = Some(Rect { x: x0, y: y0, width: 6, height: h });
+        app.hit_map.transport_prev = Some(Rect { x: x0 + 6, y: y0, width: 5, height: h });
+        app.hit_map.transport_play = Some(Rect { x: x0 + 11, y: y0, width: 5, height: h });
+        app.hit_map.transport_next = Some(Rect { x: x0 + 16, y: y0, width: 5, height: h });
+        app.hit_map.transport_repeat = Some(Rect { x: x0 + 21, y: y0, width: 5, height: h });
     } else {
         let [ctrl_row, sub_row] = center.layout(&Layout::vertical([
             Constraint::Length(1),
@@ -1197,8 +1316,8 @@ fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
         } else {
             Span::styled("▶", Style::new().fg(TEXT_PRIMARY).bold())
         };
-        let controls = if center.width >= 20 {
-            Line::from(vec![
+        if center.width >= 20 {
+            let controls = Line::from(vec![
                 Span::styled("⇄", shuffle_style),
                 Span::raw("   "),
                 Span::styled("⏮", skip_style),
@@ -1208,22 +1327,42 @@ fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
                 Span::styled("⏭", skip_style),
                 Span::raw("   "),
                 Span::styled("↻", repeat_style),
-            ])
+            ]);
+            frame.render_widget(
+                Paragraph::new(controls)
+                    .alignment(Alignment::Center)
+                    .style(Style::new().bg(BG_DOCK)),
+                ctrl_row,
+            );
+            let pad = ctrl_row.width.saturating_sub(17) / 2;
+            let bx = ctrl_row.x + pad;
+            let by = ctrl_row.y;
+            app.hit_map.transport_shuffle = Some(Rect { x: bx, y: by, width: 3, height: 1 });
+            app.hit_map.transport_prev = Some(Rect { x: bx + 3, y: by, width: 4, height: 1 });
+            app.hit_map.transport_play = Some(Rect { x: bx + 7, y: by, width: 3, height: 1 });
+            app.hit_map.transport_next = Some(Rect { x: bx + 10, y: by, width: 4, height: 1 });
+            app.hit_map.transport_repeat = Some(Rect { x: bx + 14, y: by, width: 3, height: 1 });
         } else {
-            Line::from(vec![
+            let controls = Line::from(vec![
                 Span::styled("⏮", skip_style),
                 Span::raw("  "),
                 play_span,
                 Span::raw("  "),
                 Span::styled("⏭", skip_style),
-            ])
-        };
-        frame.render_widget(
-            Paragraph::new(controls)
-                .alignment(Alignment::Center)
-                .style(Style::new().bg(BG_DOCK)),
-            ctrl_row,
-        );
+            ]);
+            frame.render_widget(
+                Paragraph::new(controls)
+                    .alignment(Alignment::Center)
+                    .style(Style::new().bg(BG_DOCK)),
+                ctrl_row,
+            );
+            let pad = ctrl_row.width.saturating_sub(7) / 2;
+            let bx = ctrl_row.x + pad;
+            let by = ctrl_row.y;
+            app.hit_map.transport_prev = Some(Rect { x: bx, y: by, width: 2, height: 1 });
+            app.hit_map.transport_play = Some(Rect { x: bx + 2, y: by, width: 3, height: 1 });
+            app.hit_map.transport_next = Some(Rect { x: bx + 5, y: by, width: 2, height: 1 });
+        }
         if !spacious && duration > 0 {
             frame.render_widget(
                 Paragraph::new(Span::styled(
@@ -1238,6 +1377,7 @@ fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
     }
 
     // Right: Animated audio spectrum + volume slider (row 0) & playing context (row 1)
+    app.hit_map.volume_area = Some(right);
     let [vol_row, ctx_row] = right.layout(&Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
@@ -1310,6 +1450,25 @@ fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
             format!(" {:>3}%", effective_vol),
             Style::new().fg(TEXT_SECONDARY),
         ));
+    }
+
+    let mute_w: u16 = if app.muted { 7 } else { 5 };
+    if vol_row.width >= mute_w {
+        let mute_x = vol_row.x + vol_row.width - mute_w;
+        app.hit_map.volume_mute = Some(Rect {
+            x: mute_x,
+            y: vol_row.y,
+            width: mute_w,
+            height: 1,
+        });
+        if slider_w > 0 && mute_x >= vol_row.x + slider_w as u16 {
+            app.hit_map.volume_slider = Some(Rect {
+                x: mute_x - slider_w as u16,
+                y: vol_row.y,
+                width: slider_w as u16,
+                height: 1,
+            });
+        }
     }
 
     frame.render_widget(
