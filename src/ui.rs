@@ -3,8 +3,7 @@ use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, BorderType, Cell, LineGauge, List, ListItem, ListState, Padding, Paragraph, Row, Table,
-    TableState,
+    Block, BorderType, Cell, LineGauge, Padding, Paragraph, Row, Table, TableState,
 };
 use ratatui_image::Image;
 
@@ -30,7 +29,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
         Constraint::Length(5),
     ]));
 
-    let sidebar_width = if body.width >= 76 { 28 } else { 20 };
+    let sidebar_width = if body.width >= 76 { 30 } else { 22 };
 
     if body.width >= 108 {
         let [sidebar, main, right] = body.layout(&Layout::horizontal([
@@ -137,7 +136,10 @@ fn draw_sidebar(frame: &mut Frame, area: Rect, app: &App) {
             Style::new().bg(TEXT_PRIMARY).fg(BG_CANVAS).bold(),
         ),
         Span::raw(" "),
-        Span::styled(" Artistas ", Style::new().bg(BG_CHIP).fg(TEXT_PRIMARY)),
+        Span::styled(
+            format!(" {} ", app.playlists.len()),
+            Style::new().bg(BG_CHIP).fg(TEXT_SECONDARY),
+        ),
     ]);
     frame.render_widget(
         Paragraph::new(chips).style(Style::new().bg(BG_PANEL)),
@@ -153,46 +155,126 @@ fn draw_sidebar(frame: &mut Frame, area: Rect, app: &App) {
         return;
     }
 
-    let items: Vec<ListItem> = app
-        .playlists
-        .iter()
-        .enumerate()
-        .map(|(idx, p)| {
-            let is_active = idx == app.active_playlist && app.search_results_ids.is_none();
-            let is_selected = lib_focused && idx == app.selected_playlist;
-            let row_bg = if is_selected {
-                BG_SELECTED
-            } else if is_active {
-                BG_ELEVATED
-            } else {
-                BG_PANEL
-            };
-            let title_style = if is_active {
-                Style::new().fg(SPOTIFY_GREEN).bold().bg(row_bg)
-            } else {
-                Style::new().fg(TEXT_PRIMARY).bg(row_bg)
-            };
-            let sub_style = Style::new().fg(TEXT_SECONDARY).bg(row_bg);
-            let subtitle = app.playlist_subtitle(idx);
+    // Each playlist card is 2 rows high + 1 blank separator row = 3 rows
+    let row_stride: u16 = 3;
+    let visible_slots = ((list_area.height + 1) / row_stride).max(1) as usize;
+    let total = app.playlists.len();
+    let scroll_offset = if app.selected_playlist >= visible_slots {
+        (app.selected_playlist + 1 - visible_slots).min(total.saturating_sub(visible_slots))
+    } else {
+        0
+    };
 
-            ListItem::new(vec![
-                Line::from(vec![
-                    Span::styled(format!("{} ", p.icon), Style::new().fg(p.accent).bg(row_bg)),
-                    Span::styled(p.name.as_str(), title_style),
-                ]),
-                Line::from(Span::styled(format!("  {subtitle}"), sub_style)),
+    for (slot_idx, p_idx) in (scroll_offset..total).take(visible_slots).enumerate() {
+        let y = list_area.y + (slot_idx as u16) * row_stride;
+        if y + 1 >= list_area.y + list_area.height {
+            break;
+        }
+        let card_rect = Rect {
+            x: list_area.x,
+            y,
+            width: list_area.width,
+            height: 2,
+        };
+
+        let p = &app.playlists[p_idx];
+        let is_active = p_idx == app.active_playlist && app.search_results_ids.is_none();
+        let is_selected = lib_focused && p_idx == app.selected_playlist;
+
+        let row_bg = if is_selected {
+            BG_SELECTED
+        } else if is_active {
+            BG_ELEVATED
+        } else {
+            BG_PANEL
+        };
+
+        frame.render_widget(Block::new().style(Style::new().bg(row_bg)), card_rect);
+
+        let [bar_col, thumb_col, gap_col, text_col] = card_rect.layout(&Layout::horizontal([
+            Constraint::Length(1),
+            Constraint::Length(4),
+            Constraint::Length(1),
+            Constraint::Fill(1),
+        ]));
+        let _ = gap_col;
+
+        // Subtle vertical accent bar for active/selected playlist
+        let bar_char = if is_active {
+            Span::styled("▎", Style::new().fg(SPOTIFY_GREEN).bg(row_bg))
+        } else if is_selected {
+            Span::styled("▎", Style::new().fg(TEXT_PRIMARY).bg(row_bg))
+        } else {
+            Span::styled(" ", Style::new().bg(row_bg))
+        };
+        frame.render_widget(
+            Paragraph::new(vec![Line::from(bar_char.clone()), Line::from(bar_char)])
+                .style(Style::new().bg(row_bg)),
+            bar_col,
+        );
+
+        // 4x2 playlist cover thumbnail (real image when loaded, stylized tile otherwise)
+        if let Some(proto) = p.cover_url.as_deref().and_then(|u| app.sidebar_cover(u)) {
+            frame.render_widget(Image::new(proto), thumb_col);
+        } else if p.is_liked_collection {
+            let tile_top = Line::from(Span::styled(
+                " ♥  ",
+                Style::new()
+                    .bg(Color::Rgb(92, 64, 214))
+                    .fg(TEXT_PRIMARY)
+                    .bold(),
+            ));
+            let tile_bot = Line::from(Span::styled(
+                "    ",
+                Style::new().bg(Color::Rgb(66, 98, 196)),
+            ));
+            frame.render_widget(Paragraph::new(vec![tile_top, tile_bot]), thumb_col);
+        } else {
+            let tile_bg = Color::Rgb(38, 38, 38);
+            let tile_top = Line::from(Span::styled(
+                format!(" {}  ", p.icon),
+                Style::new().bg(tile_bg).fg(p.accent).bold(),
+            ));
+            let tile_bot = Line::from(Span::styled("    ", Style::new().bg(tile_bg)));
+            frame.render_widget(Paragraph::new(vec![tile_top, tile_bot]), thumb_col);
+        }
+
+        let max_chars = text_col.width.saturating_sub(1) as usize;
+        let title_text = truncate_ellipsis(&p.name, max_chars);
+        let subtitle_text = truncate_ellipsis(&app.playlist_subtitle(p_idx), max_chars);
+
+        let title_style = if is_active {
+            Style::new().fg(SPOTIFY_GREEN).bold().bg(row_bg)
+        } else {
+            Style::new().fg(TEXT_PRIMARY).bold().bg(row_bg)
+        };
+        let sub_style = Style::new().fg(TEXT_SECONDARY).bg(row_bg);
+
+        frame.render_widget(
+            Paragraph::new(vec![
+                Line::from(Span::styled(title_text, title_style)),
+                Line::from(Span::styled(subtitle_text, sub_style)),
             ])
-            .style(Style::new().bg(row_bg))
-        })
-        .collect();
+            .style(Style::new().bg(row_bg)),
+            text_col,
+        );
+    }
+}
 
-    let mut state = ListState::default();
-    state.select(Some(app.selected_playlist));
-    frame.render_stateful_widget(
-        List::new(items).style(Style::new().bg(BG_PANEL)),
-        list_area,
-        &mut state,
-    );
+fn truncate_ellipsis(s: &str, max_chars: usize) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
+    let count = s.chars().count();
+    if count <= max_chars {
+        return s.to_string();
+    }
+    if max_chars == 1 {
+        return "…".to_string();
+    }
+    let mut out: String = s.chars().take(max_chars - 1).collect();
+    out.push('…');
+    out
 }
 
 fn draw_main(frame: &mut Frame, area: Rect, app: &App) {
@@ -720,12 +802,12 @@ fn draw_player_bar(frame: &mut Frame, area: Rect, app: &App) {
         controls_area,
     );
 
-    let duration = app
-        .playing_track()
-        .map(|t| t.duration_secs)
-        .unwrap_or(1)
-        .max(1);
-    let ratio = (app.elapsed_secs / duration as f64).clamp(0.0, 1.0);
+    let duration = app.playing_track().map(|t| t.duration_secs).unwrap_or(0);
+    let ratio = if duration > 0 {
+        (app.elapsed_secs / duration as f64).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let label = format!(
         "{} / {}",
         format_mm_ss(app.elapsed_secs as u64),

@@ -13,6 +13,7 @@ use crate::auth::config_dir;
 pub enum CoverSlot {
     Banner,
     NowPlaying,
+    SidebarThumb,
 }
 
 impl CoverSlot {
@@ -20,6 +21,7 @@ impl CoverSlot {
         match self {
             CoverSlot::Banner => Size::new(12, 6),
             CoverSlot::NowPlaying => Size::new(28, 14),
+            CoverSlot::SidebarThumb => Size::new(4, 2),
         }
     }
 }

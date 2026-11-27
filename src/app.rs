@@ -92,6 +92,7 @@ pub struct App {
     pending_actions: Vec<AppAction>,
     banner_covers: HashMap<String, Protocol>,
     now_playing_covers: HashMap<String, Protocol>,
+    sidebar_covers: HashMap<String, Protocol>,
     requested_covers: HashSet<(CoverSlot, String)>,
 }
 
@@ -122,6 +123,7 @@ impl App {
             pending_actions: vec![],
             banner_covers: HashMap::new(),
             now_playing_covers: HashMap::new(),
+            sidebar_covers: HashMap::new(),
             requested_covers: HashSet::new(),
         }
     }
@@ -152,6 +154,7 @@ impl App {
             pending_actions: vec![],
             banner_covers: HashMap::new(),
             now_playing_covers: HashMap::new(),
+            sidebar_covers: HashMap::new(),
             requested_covers: HashSet::new(),
         };
 
@@ -344,7 +347,14 @@ impl App {
             CoverSlot::NowPlaying => {
                 self.now_playing_covers.insert(url, protocol);
             }
+            CoverSlot::SidebarThumb => {
+                self.sidebar_covers.insert(url, protocol);
+            }
         }
+    }
+
+    pub fn sidebar_cover(&self, url: &str) -> Option<&Protocol> {
+        self.sidebar_covers.get(url)
     }
 
     fn desired_banner_cover_url(&self) -> Option<String> {
@@ -399,6 +409,22 @@ impl App {
                     .insert((CoverSlot::NowPlaying, url.clone()))
             {
                 out.push((CoverSlot::NowPlaying, url));
+            }
+        }
+        // Preload small sidebar thumbnails around the selected playlist
+        if !self.playlists.is_empty() {
+            let start = self.selected_playlist.saturating_sub(6);
+            let end = (self.selected_playlist + 12).min(self.playlists.len());
+            for p in &self.playlists[start..end] {
+                if let Some(ref url) = p.cover_url {
+                    if !self.sidebar_covers.contains_key(url)
+                        && self
+                            .requested_covers
+                            .insert((CoverSlot::SidebarThumb, url.clone()))
+                    {
+                        out.push((CoverSlot::SidebarThumb, url.clone()));
+                    }
+                }
             }
         }
         out
