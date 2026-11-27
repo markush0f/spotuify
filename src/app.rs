@@ -5,6 +5,7 @@ use ratatui::style::Color;
 use ratatui_image::protocol::Protocol;
 
 use crate::covers::CoverSlot;
+use crate::player_icons::HeaderIcons;
 
 pub const SPOTIFY_GREEN: Color = Color::Rgb(29, 185, 84);
 
@@ -95,6 +96,7 @@ pub struct App {
     sidebar_covers: HashMap<String, Protocol>,
     player_covers: HashMap<String, Protocol>,
     transport_icons: HashMap<(bool, bool, bool), Protocol>,
+    header_icons: Option<HeaderIcons>,
     requested_covers: HashSet<(CoverSlot, String)>,
 }
 
@@ -128,6 +130,7 @@ impl App {
             sidebar_covers: HashMap::new(),
             player_covers: HashMap::new(),
             transport_icons: HashMap::new(),
+            header_icons: None,
             requested_covers: HashSet::new(),
         }
     }
@@ -161,6 +164,7 @@ impl App {
             sidebar_covers: HashMap::new(),
             player_covers: HashMap::new(),
             transport_icons: HashMap::new(),
+            header_icons: None,
             requested_covers: HashSet::new(),
         };
 
@@ -385,6 +389,14 @@ impl App {
 
     pub fn active_transport_icon(&self) -> Option<&Protocol> {
         self.transport_icons.get(&self.transport_icon_key())
+    }
+
+    pub fn set_header_icons(&mut self, icons: HeaderIcons) {
+        self.header_icons = Some(icons);
+    }
+
+    pub fn header_icons(&self) -> Option<&HeaderIcons> {
+        self.header_icons.as_ref()
     }
 
     fn desired_banner_cover_url(&self) -> Option<String> {

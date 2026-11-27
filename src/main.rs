@@ -83,6 +83,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     ratatui::run(|terminal| {
         // Auto-detect best terminal graphics protocol (Kitty / Sixel / iTerm2 / Halfblocks)
         let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
+        app.set_header_icons(player_icons::render_header_icons(&picker));
         let mut last_tick = Instant::now();
         let tick_rate = Duration::from_millis(50);
 
@@ -296,6 +297,7 @@ fn run_tui(
 ) -> Result<(), Box<dyn std::error::Error>> {
     ratatui::run(|terminal| {
         let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
+        app.set_header_icons(player_icons::render_header_icons(&picker));
         let mut last_tick = Instant::now();
         let tick_rate = Duration::from_millis(250);
 
@@ -365,7 +367,8 @@ mod tests {
 
     #[test]
     fn renders_full_and_compact_layouts() {
-        let app = App::demo();
+        let mut app = App::demo();
+        app.set_header_icons(player_icons::render_header_icons(&Picker::halfblocks()));
         let full = render_to_string(&app, 120, 35);
         assert!(full.contains("Spotuify"));
         assert!(full.contains("Tu biblioteca"));

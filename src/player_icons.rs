@@ -7,13 +7,147 @@ use ratatui_image::{FilterType, Resize};
 pub const TRANSPORT_COLS: u16 = 26;
 pub const TRANSPORT_ROWS: u16 = 2;
 
+pub const HEADER_ICON_COLS: u16 = 6;
+pub const HEADER_ICON_ROWS: u16 = 3;
+pub const HEADER_NAV_COLS: u16 = 10;
+pub const HEADER_SEARCH_ICON_COLS: u16 = 2;
+pub const HEADER_SEARCH_ICON_ROWS: u16 = 1;
+
 const CANVAS_W: u32 = 520;
 const CANVAS_H: u32 = 80;
+const BG_CANVAS: [u8; 3] = [0, 0, 0];
 const BG_DOCK: [u8; 3] = [13, 13, 13];
+const BG_PILL: [u8; 3] = [28, 28, 28];
+const BG_PILL_ACTIVE: [u8; 3] = [38, 38, 38];
+const PILL_RING: [u8; 3] = [56, 56, 56];
 const WHITE: [u8; 3] = [255, 255, 255];
 const LIGHT_GRAY: [u8; 3] = [215, 215, 215];
 const MUTED_GRAY: [u8; 3] = [125, 125, 125];
 const SPOTIFY_GREEN: [u8; 3] = [29, 185, 84];
+
+pub struct HeaderIcons {
+    pub logo: Option<Protocol>,
+    pub nav_arrows: Option<Protocol>,
+    pub home_active: Option<Protocol>,
+    pub home_inactive: Option<Protocol>,
+    pub search_idle: Option<Protocol>,
+    pub search_active: Option<Protocol>,
+    pub profile: Option<Protocol>,
+}
+
+pub fn render_header_icons(picker: &Picker) -> HeaderIcons {
+    HeaderIcons {
+        logo: render_logo_protocol(picker),
+        nav_arrows: render_nav_arrows_protocol(picker),
+        home_active: render_home_protocol(picker, true),
+        home_inactive: render_home_protocol(picker, false),
+        search_idle: render_search_protocol(picker, false),
+        search_active: render_search_protocol(picker, true),
+        profile: render_profile_protocol(picker),
+    }
+}
+
+fn encode_icon(picker: &Picker, img: RgbaImage, cols: u16, rows: u16) -> Option<Protocol> {
+    picker
+        .new_protocol(
+            DynamicImage::ImageRgba8(img),
+            Size::new(cols, rows),
+            Resize::Fit(Some(FilterType::Lanczos3)),
+        )
+        .ok()
+}
+
+fn render_logo_protocol(picker: &Picker) -> Option<Protocol> {
+    let mut img = RgbaImage::from_pixel(
+        120,
+        120,
+        Rgba([BG_CANVAS[0], BG_CANVAS[1], BG_CANVAS[2], 255]),
+    );
+    // Iconic vibrant green circle with three curved dark sound waves
+    fill_circle(&mut img, 60.0, 60.0, 44.0, SPOTIFY_GREEN);
+    // Three concentric arcs tilted slightly to the right (Spotify wave motif)
+    let wave_cx = 55.0;
+    let wave_cy = 104.0;
+    stroke_arc(&mut img, wave_cx, wave_cy, 62.0, -1.96, -1.04, 4.4, BG_CANVAS);
+    stroke_arc(&mut img, wave_cx, wave_cy, 47.0, -1.95, -1.07, 3.8, BG_CANVAS);
+    stroke_arc(&mut img, wave_cx, wave_cy, 33.0, -1.92, -1.11, 3.2, BG_CANVAS);
+    encode_icon(picker, img, HEADER_ICON_COLS, HEADER_ICON_ROWS)
+}
+
+fn render_nav_arrows_protocol(picker: &Picker) -> Option<Protocol> {
+    let mut img = RgbaImage::from_pixel(
+        200,
+        120,
+        Rgba([BG_CANVAS[0], BG_CANVAS[1], BG_CANVAS[2], 255]),
+    );
+    // Left circular back button
+    fill_circle(&mut img, 50.0, 60.0, 36.0, BG_PILL);
+    stroke_ring(&mut img, 50.0, 60.0, 36.0, 1.5, PILL_RING);
+    stroke_segment(&mut img, (56.0, 44.0), (41.0, 60.0), 3.2, LIGHT_GRAY);
+    stroke_segment(&mut img, (41.0, 60.0), (56.0, 76.0), 3.2, LIGHT_GRAY);
+
+    // Right circular forward button (subtle/disabled state)
+    fill_circle(&mut img, 150.0, 60.0, 36.0, [20, 20, 20]);
+    stroke_ring(&mut img, 150.0, 60.0, 36.0, 1.5, [40, 40, 40]);
+    stroke_segment(&mut img, (144.0, 44.0), (159.0, 60.0), 3.2, MUTED_GRAY);
+    stroke_segment(&mut img, (159.0, 60.0), (144.0, 76.0), 3.2, MUTED_GRAY);
+
+    encode_icon(picker, img, HEADER_NAV_COLS, HEADER_ICON_ROWS)
+}
+
+fn render_home_protocol(picker: &Picker, active: bool) -> Option<Protocol> {
+    let mut img = RgbaImage::from_pixel(
+        120,
+        120,
+        Rgba([BG_CANVAS[0], BG_CANVAS[1], BG_CANVAS[2], 255]),
+    );
+    let bg = if active { BG_PILL_ACTIVE } else { BG_PILL };
+    let ring = if active { SPOTIFY_GREEN } else { PILL_RING };
+    let fg = if active { WHITE } else { MUTED_GRAY };
+
+    fill_circle(&mut img, 60.0, 60.0, 42.0, bg);
+    stroke_ring(&mut img, 60.0, 60.0, 42.0, 2.0, ring);
+
+    // Crisp house silhouette: roof + walls + centered door cutout
+    fill_triangle(&mut img, (60.0, 34.0), (35.0, 56.0), (85.0, 56.0), fg);
+    fill_rounded_rect(&mut img, 41.0, 53.0, 79.0, 81.0, 3.0, fg);
+    fill_rounded_rect(&mut img, 54.0, 64.0, 66.0, 82.0, 2.0, bg);
+
+    encode_icon(picker, img, HEADER_ICON_COLS, HEADER_ICON_ROWS)
+}
+
+fn render_search_protocol(picker: &Picker, focused: bool) -> Option<Protocol> {
+    let bg = if focused { BG_PILL_ACTIVE } else { BG_PILL };
+    let fg = if focused { SPOTIFY_GREEN } else { LIGHT_GRAY };
+    let mut img = RgbaImage::from_pixel(48, 48, Rgba([bg[0], bg[1], bg[2], 255]));
+
+    // Magnifying glass lens + diagonal handle
+    stroke_ring(&mut img, 20.0, 20.0, 11.5, 2.4, fg);
+    stroke_segment(&mut img, (29.0, 29.0), (39.5, 39.5), 2.8, fg);
+
+    encode_icon(picker, img, HEADER_SEARCH_ICON_COLS, HEADER_SEARCH_ICON_ROWS)
+}
+
+fn render_profile_protocol(picker: &Picker) -> Option<Protocol> {
+    let mut img = RgbaImage::from_pixel(
+        120,
+        120,
+        Rgba([BG_CANVAS[0], BG_CANVAS[1], BG_CANVAS[2], 255]),
+    );
+    let inner_bg = [24, 46, 34];
+    fill_circle(&mut img, 60.0, 60.0, 42.0, inner_bg);
+    stroke_ring(&mut img, 60.0, 60.0, 42.0, 2.5, SPOTIFY_GREEN);
+
+    // User silhouette (head + shoulders clipped inside the avatar circle)
+    fill_circle(&mut img, 60.0, 47.0, 12.5, WHITE);
+    fill_circle_clipped(&mut img, 60.0, 91.0, 27.0, (60.0, 60.0, 39.0), WHITE);
+
+    // Bright green online indicator dot at bottom-right with dark cutout ring
+    fill_circle(&mut img, 90.0, 89.0, 12.5, BG_CANVAS);
+    fill_circle(&mut img, 90.0, 89.0, 8.5, SPOTIFY_GREEN);
+
+    encode_icon(picker, img, HEADER_ICON_COLS, HEADER_ICON_ROWS)
+}
 
 pub fn render_transport_protocol(
     picker: &Picker,
@@ -105,7 +239,7 @@ pub fn render_transport_protocol(
 }
 
 fn blend_pixel(img: &mut RgbaImage, x: i32, y: i32, rgb: [u8; 3], alpha: f32) {
-    if alpha <= 0.0 || x < 0 || y < 0 || x >= CANVAS_W as i32 || y >= CANVAS_H as i32 {
+    if alpha <= 0.0 || x < 0 || y < 0 || x >= img.width() as i32 || y >= img.height() as i32 {
         return;
     }
     let a = alpha.clamp(0.0, 1.0);
@@ -116,6 +250,92 @@ fn blend_pixel(img: &mut RgbaImage, x: i32, y: i32, rgb: [u8; 3], alpha: f32) {
         p[c] = (src * a + dst * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
     }
     p[3] = 255;
+}
+
+fn fill_circle_clipped(
+    img: &mut RgbaImage,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    clip: (f32, f32, f32),
+    rgb: [u8; 3],
+) {
+    let min_x = (cx - r - 1.5).floor() as i32;
+    let max_x = (cx + r + 1.5).ceil() as i32;
+    let min_y = (cy - r - 1.5).floor() as i32;
+    let max_y = (cy + r + 1.5).ceil() as i32;
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let px = x as f32 + 0.5;
+            let py = y as f32 + 0.5;
+            let d1 = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
+            let d2 = ((px - clip.0).powi(2) + (py - clip.1).powi(2)).sqrt();
+            let a1 = (r + 0.5 - d1).clamp(0.0, 1.0);
+            let a2 = (clip.2 + 0.5 - d2).clamp(0.0, 1.0);
+            blend_pixel(img, x, y, rgb, a1.min(a2));
+        }
+    }
+}
+
+fn stroke_ring(
+    img: &mut RgbaImage,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    half_width: f32,
+    rgb: [u8; 3],
+) {
+    let outer = r + half_width;
+    let min_x = (cx - outer - 1.5).floor() as i32;
+    let max_x = (cx + outer + 1.5).ceil() as i32;
+    let min_y = (cy - outer - 1.5).floor() as i32;
+    let max_y = (cy + outer + 1.5).ceil() as i32;
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let dx = x as f32 + 0.5 - cx;
+            let dy = y as f32 + 0.5 - cy;
+            let dist = ((dx * dx + dy * dy).sqrt() - r).abs();
+            let alpha = (half_width + 0.5 - dist).clamp(0.0, 1.0);
+            blend_pixel(img, x, y, rgb, alpha);
+        }
+    }
+}
+
+fn stroke_arc(
+    img: &mut RgbaImage,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    start_angle: f32,
+    end_angle: f32,
+    half_width: f32,
+    rgb: [u8; 3],
+) {
+    let outer = r + half_width;
+    let min_x = (cx - outer - 1.5).floor() as i32;
+    let max_x = (cx + outer + 1.5).ceil() as i32;
+    let min_y = (cy - outer - 1.5).floor() as i32;
+    let max_y = (cy + outer + 1.5).ceil() as i32;
+    let p0 = (cx + r * start_angle.cos(), cy + r * start_angle.sin());
+    let p1 = (cx + r * end_angle.cos(), cy + r * end_angle.sin());
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let px = x as f32 + 0.5;
+            let py = y as f32 + 0.5;
+            let dx = px - cx;
+            let dy = py - cy;
+            let ang = dy.atan2(dx);
+            let dist = if ang >= start_angle && ang <= end_angle {
+                ((dx * dx + dy * dy).sqrt() - r).abs()
+            } else {
+                let d0 = ((px - p0.0).powi(2) + (py - p0.1).powi(2)).sqrt();
+                let d1 = ((px - p1.0).powi(2) + (py - p1.1).powi(2)).sqrt();
+                d0.min(d1)
+            };
+            let alpha = (half_width + 0.5 - dist).clamp(0.0, 1.0);
+            blend_pixel(img, x, y, rgb, alpha);
+        }
+    }
 }
 
 fn fill_circle(img: &mut RgbaImage, cx: f32, cy: f32, r: f32, rgb: [u8; 3]) {

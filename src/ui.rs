@@ -8,11 +8,16 @@ use ratatui::widgets::{
 use ratatui_image::Image;
 
 use crate::app::{App, Focus, SPOTIFY_GREEN, format_mm_ss, format_total_duration};
-use crate::player_icons::{TRANSPORT_COLS, TRANSPORT_ROWS};
+use crate::player_icons::{
+    HEADER_ICON_COLS, HEADER_ICON_ROWS, HEADER_NAV_COLS, HEADER_SEARCH_ICON_COLS,
+    HEADER_SEARCH_ICON_ROWS, TRANSPORT_COLS, TRANSPORT_ROWS,
+};
 
 const BG_CANVAS: Color = Color::Rgb(0, 0, 0);
 const BG_PANEL: Color = Color::Rgb(18, 18, 18);
 const BG_ELEVATED: Color = Color::Rgb(34, 34, 34);
+const BG_SEARCH: Color = Color::Rgb(28, 28, 28);
+const BG_SEARCH_FOCUSED: Color = Color::Rgb(38, 38, 38);
 const BG_SELECTED: Color = Color::Rgb(46, 46, 46);
 const BG_CHIP: Color = Color::Rgb(42, 42, 42);
 const BG_BANNER: Color = Color::Rgb(22, 54, 35);
@@ -20,16 +25,23 @@ const TEXT_PRIMARY: Color = Color::Rgb(255, 255, 255);
 const TEXT_SECONDARY: Color = Color::Rgb(179, 179, 179);
 const TEXT_MUTED: Color = Color::Rgb(115, 115, 115);
 const BORDER_SUBTLE: Color = Color::Rgb(42, 42, 42);
+const BORDER_SEARCH: Color = Color::Rgb(56, 56, 56);
 
 pub fn draw(frame: &mut Frame, app: &App) {
     let area = frame.area();
     frame.render_widget(Block::new().style(Style::new().bg(BG_CANVAS)), area);
 
+    let header_height = if area.height >= 12 { 3 } else { 0 };
     let player_height = if area.height >= 20 { 6 } else { 4 };
-    let [body, player] = area.layout(&Layout::vertical([
+    let [header, body, player] = area.layout(&Layout::vertical([
+        Constraint::Length(header_height),
         Constraint::Fill(1),
         Constraint::Length(player_height),
     ]));
+
+    if header.height > 0 {
+        draw_header(frame, header, app);
+    }
 
     let sidebar_width = if body.width >= 76 { 30 } else { 22 };
 
@@ -54,6 +66,315 @@ pub fn draw(frame: &mut Frame, app: &App) {
     draw_player_bar(frame, player, app);
 }
 
+fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
+    if area.width < 12 || area.height < 3 {
+        return;
+    }
+
+    let h_pad = if area.width >= 80 { 2 } else { 1 };
+    let inner = Rect {
+        x: area.x + h_pad,
+        y: area.y,
+        width: area.width.saturating_sub(h_pad * 2),
+        height: area.height,
+    };
+    if inner.width == 0 {
+        return;
+    }
+
+    let icons = app.header_icons();
+    let searching = app.focus == Focus::Search
+        || !app.search_query.is_empty()
+        || app.search_results_ids.is_some();
+
+    let center_w = if inner.width >= 110 {
+        56
+    } else if inner.width >= 84 {
+        44
+    } else if inner.width >= 56 {
+        30
+    } else {
+        inner.width.saturating_sub(14).max(16)
+    };
+
+    let [left, center, right] = inner.layout(&Layout::horizontal([
+        Constraint::Fill(1),
+        Constraint::Length(center_w),
+        Constraint::Fill(1),
+    ]));
+
+    // --- Left: Spotuify vector logo + wordmark + nav chevrons ---
+    let mut left_x = left.x;
+    let left_end = left.x + left.width;
+
+    if let Some(proto) = icons.and_then(|i| i.logo.as_ref()) {
+        if left_x + HEADER_ICON_COLS <= left_end {
+            frame.render_widget(
+                Image::new(proto),
+                Rect {
+                    x: left_x,
+                    y: left.y,
+                    width: HEADER_ICON_COLS,
+                    height: HEADER_ICON_ROWS,
+                },
+            );
+            left_x += HEADER_ICON_COLS + 1;
+        }
+    } else if left_x + 3 <= left_end {
+        frame.render_widget(
+            Paragraph::new(Span::styled(" ● ", Style::new().fg(SPOTIFY_GREEN).bold()))
+                .style(Style::new().bg(BG_CANVAS)),
+            Rect {
+                x: left_x,
+                y: left.y + 1,
+                width: 3,
+                height: 1,
+            },
+        );
+        left_x += 3;
+    }
+
+    let brand_w: u16 = 9;
+    if left_x + brand_w <= left_end {
+        frame.render_widget(
+            Paragraph::new(Span::styled(
+                "Spotuify",
+                Style::new().fg(TEXT_PRIMARY).bold(),
+            ))
+            .style(Style::new().bg(BG_CANVAS)),
+            Rect {
+                x: left_x,
+                y: left.y + 1,
+                width: brand_w,
+                height: 1,
+            },
+        );
+        left_x += brand_w + 1;
+    }
+
+    if let Some(proto) = icons.and_then(|i| i.nav_arrows.as_ref()) {
+        if left_x + HEADER_NAV_COLS <= left_end {
+            frame.render_widget(
+                Image::new(proto),
+                Rect {
+                    x: left_x,
+                    y: left.y,
+                    width: HEADER_NAV_COLS,
+                    height: HEADER_ICON_ROWS,
+                },
+            );
+        }
+    }
+
+    // --- Center: Home circular vector button + rounded search pill ---
+    let show_home = center.width >= 26;
+    let search_box = if show_home {
+        let [home_col, _gap, search_col] = center.layout(&Layout::horizontal([
+            Constraint::Length(HEADER_ICON_COLS),
+            Constraint::Length(1),
+            Constraint::Fill(1),
+        ]));
+        let home_proto = icons.and_then(|i| {
+            if searching {
+                i.home_inactive.as_ref()
+            } else {
+                i.home_active.as_ref()
+            }
+        });
+        if let Some(proto) = home_proto {
+            frame.render_widget(
+                Image::new(proto),
+                Rect {
+                    x: home_col.x,
+                    y: home_col.y,
+                    width: HEADER_ICON_COLS,
+                    height: HEADER_ICON_ROWS,
+                },
+            );
+        } else {
+            let home_fg = if searching { TEXT_SECONDARY } else { SPOTIFY_GREEN };
+            frame.render_widget(
+                Paragraph::new(Span::styled("  ⌂  ", Style::new().bg(BG_SEARCH).fg(home_fg).bold()))
+                    .alignment(Alignment::Center)
+                    .style(Style::new().bg(BG_CANVAS)),
+                Rect {
+                    x: home_col.x,
+                    y: home_col.y + 1,
+                    width: home_col.width,
+                    height: 1,
+                },
+            );
+        }
+        search_col
+    } else {
+        center
+    };
+
+    let search_focused = app.focus == Focus::Search;
+    let search_bg = if search_focused {
+        BG_SEARCH_FOCUSED
+    } else {
+        BG_SEARCH
+    };
+    let search_border = if search_focused {
+        SPOTIFY_GREEN
+    } else {
+        BORDER_SEARCH
+    };
+    let search_block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(search_border).bg(search_bg))
+        .style(Style::new().bg(search_bg));
+    let search_inner = search_block.inner(search_box);
+    frame.render_widget(search_block, search_box);
+
+    if search_inner.width >= 6 && search_inner.height >= 1 {
+        let hint_text: Option<(&str, Style)> = if search_inner.width >= 28 {
+            if search_focused {
+                if app.demo_mode {
+                    Some((" Esc ", Style::new().bg(BG_CHIP).fg(TEXT_SECONDARY)))
+                } else {
+                    Some((" ↵ Buscar ", Style::new().bg(SPOTIFY_GREEN).fg(BG_CANVAS).bold()))
+                }
+            } else if !app.search_query.is_empty() || app.search_results_ids.is_some() {
+                Some((" Esc ✕ ", Style::new().bg(BG_CHIP).fg(TEXT_SECONDARY)))
+            } else {
+                Some((" / ", Style::new().bg(BG_CHIP).fg(TEXT_MUTED)))
+            }
+        } else {
+            None
+        };
+        let hint_w = hint_text
+            .as_ref()
+            .map(|(t, _)| t.chars().count() as u16 + 1)
+            .unwrap_or(0);
+
+        let [_pad_l, icon_col, _pad_m, text_col, hint_col] =
+            search_inner.layout(&Layout::horizontal([
+                Constraint::Length(1),
+                Constraint::Length(HEADER_SEARCH_ICON_COLS),
+                Constraint::Length(1),
+                Constraint::Fill(1),
+                Constraint::Length(hint_w),
+            ]));
+
+        let search_proto = icons.and_then(|i| {
+            if search_focused {
+                i.search_active.as_ref()
+            } else {
+                i.search_idle.as_ref()
+            }
+        });
+        if let Some(proto) = search_proto {
+            frame.render_widget(
+                Image::new(proto),
+                Rect {
+                    x: icon_col.x,
+                    y: icon_col.y,
+                    width: HEADER_SEARCH_ICON_COLS,
+                    height: HEADER_SEARCH_ICON_ROWS,
+                },
+            );
+        } else {
+            let icon_fg = if search_focused || !app.search_query.is_empty() {
+                SPOTIFY_GREEN
+            } else {
+                TEXT_SECONDARY
+            };
+            frame.render_widget(
+                Paragraph::new(Span::styled("⌕ ", Style::new().fg(icon_fg).bold()))
+                    .style(Style::new().bg(search_bg)),
+                icon_col,
+            );
+        }
+
+        let max_q = text_col.width as usize;
+        let query_line = if search_focused {
+            let q = truncate_ellipsis(&app.search_query, max_q.saturating_sub(1));
+            Line::from(vec![
+                Span::styled(q, Style::new().fg(TEXT_PRIMARY)),
+                Span::styled("▏", Style::new().fg(SPOTIFY_GREEN).bold()),
+            ])
+        } else if !app.search_query.is_empty() {
+            Line::from(Span::styled(
+                truncate_ellipsis(&app.search_query, max_q),
+                Style::new().fg(TEXT_PRIMARY),
+            ))
+        } else {
+            Line::from(Span::styled(
+                truncate_ellipsis("¿Qué quieres reproducir?", max_q),
+                Style::new().fg(TEXT_MUTED),
+            ))
+        };
+        frame.render_widget(
+            Paragraph::new(query_line).style(Style::new().bg(search_bg)),
+            text_col,
+        );
+
+        if let Some((label, style)) = hint_text {
+            frame.render_widget(
+                Paragraph::new(Span::styled(label, style))
+                    .alignment(Alignment::Right)
+                    .style(Style::new().bg(search_bg)),
+                hint_col,
+            );
+        }
+    }
+
+    // --- Right: Optional DEMO pill + username + circular vector profile avatar ---
+    let mut right_end = right.x + right.width;
+
+    if let Some(proto) = icons.and_then(|i| i.profile.as_ref()) {
+        if right_end >= right.x + HEADER_ICON_COLS {
+            let x = right_end - HEADER_ICON_COLS;
+            frame.render_widget(
+                Image::new(proto),
+                Rect {
+                    x,
+                    y: right.y,
+                    width: HEADER_ICON_COLS,
+                    height: HEADER_ICON_ROWS,
+                },
+            );
+            right_end = x.saturating_sub(1);
+        }
+    }
+
+    let avail_w = right_end.saturating_sub(right.x);
+    if avail_w >= 4 {
+        let mut spans: Vec<Span> = Vec::new();
+        if app.demo_mode && avail_w >= 20 {
+            spans.push(Span::styled(
+                " DEMO ",
+                Style::new().bg(BG_SEARCH).fg(TEXT_MUTED),
+            ));
+            spans.push(Span::raw(" "));
+        }
+        if icons.and_then(|i| i.profile.as_ref()).is_none() {
+            spans.push(Span::styled("● ", Style::new().fg(SPOTIFY_GREEN)));
+        }
+        let used: usize = spans.iter().map(|s| s.content.chars().count()).sum();
+        let name_budget = (avail_w as usize).saturating_sub(used);
+        if name_budget > 0 {
+            spans.push(Span::styled(
+                truncate_ellipsis(&app.username, name_budget),
+                Style::new().fg(TEXT_PRIMARY).bold(),
+            ));
+        }
+        frame.render_widget(
+            Paragraph::new(Line::from(spans))
+                .alignment(Alignment::Right)
+                .style(Style::new().bg(BG_CANVAS)),
+            Rect {
+                x: right.x,
+                y: right.y + 1,
+                width: avail_w,
+                height: 1,
+            },
+        );
+    }
+}
+
 fn panel_block<'a>(title: impl Into<Line<'a>>, focused: bool) -> Block<'a> {
     let border_color = if focused { SPOTIFY_GREEN } else { BORDER_SUBTLE };
     Block::bordered()
@@ -64,55 +385,6 @@ fn panel_block<'a>(title: impl Into<Line<'a>>, focused: bool) -> Block<'a> {
 }
 
 fn draw_sidebar(frame: &mut Frame, area: Rect, app: &App) {
-    let [nav_area, lib_area] = area.layout(&Layout::vertical([
-        Constraint::Length(5),
-        Constraint::Fill(1),
-    ]));
-
-    let nav_block = panel_block(
-        Line::from(vec![
-            Span::styled(" ● ", Style::new().fg(SPOTIFY_GREEN)),
-            Span::styled("Spotuify ", Style::new().fg(TEXT_PRIMARY).bold()),
-        ]),
-        false,
-    )
-    .padding(Padding::horizontal(1));
-
-    let searching =
-        app.focus == Focus::Search || !app.search_query.is_empty() || app.search_results_ids.is_some();
-    let nav_lines = vec![
-        Line::from(vec![
-            Span::styled(
-                "⌂  ",
-                Style::new()
-                    .fg(if searching { TEXT_SECONDARY } else { SPOTIFY_GREEN })
-                    .bold(),
-            ),
-            Span::styled(
-                "Inicio",
-                Style::new()
-                    .fg(if searching { TEXT_SECONDARY } else { TEXT_PRIMARY })
-                    .bold(),
-            ),
-        ]),
-        Line::from(vec![
-            Span::styled(
-                "⌕  ",
-                Style::new().fg(if searching { SPOTIFY_GREEN } else { TEXT_SECONDARY }),
-            ),
-            Span::styled(
-                "Buscar (/)",
-                Style::new().fg(if searching { TEXT_PRIMARY } else { TEXT_SECONDARY }),
-            ),
-        ]),
-    ];
-    frame.render_widget(
-        Paragraph::new(nav_lines)
-            .block(nav_block)
-            .style(Style::new().bg(BG_PANEL)),
-        nav_area,
-    );
-
     let lib_focused = app.focus == Focus::Sidebar;
     let lib_block = panel_block(
         Line::from(Span::styled(
@@ -124,8 +396,8 @@ fn draw_sidebar(frame: &mut Frame, area: Rect, app: &App) {
         lib_focused,
     )
     .padding(Padding::horizontal(1));
-    let lib_inner = lib_block.inner(lib_area);
-    frame.render_widget(lib_block, lib_area);
+    let lib_inner = lib_block.inner(area);
+    frame.render_widget(lib_block, area);
 
     let [chips_area, list_area] = lib_inner.layout(&Layout::vertical([
         Constraint::Length(2),
@@ -284,78 +556,13 @@ fn draw_main(frame: &mut Frame, area: Rect, app: &App) {
     let inner = outer.inner(area);
     frame.render_widget(outer, area);
 
-    let [top_bar, banner, tracks_area] = inner.layout(&Layout::vertical([
-        Constraint::Length(3),
+    let [banner, tracks_area] = inner.layout(&Layout::vertical([
         Constraint::Length(8),
         Constraint::Fill(1),
     ]));
 
-    draw_top_bar(frame, top_bar, app);
     draw_playlist_banner(frame, banner, app);
     draw_track_table(frame, tracks_area, app);
-}
-
-fn draw_top_bar(frame: &mut Frame, area: Rect, app: &App) {
-    let profile_width = (app.username.chars().count() as u16 + 6).clamp(12, 24);
-    let [nav_btns, search_box, profile] = area.layout(&Layout::horizontal([
-        Constraint::Length(10),
-        Constraint::Fill(1),
-        Constraint::Length(profile_width),
-    ]));
-
-    frame.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::raw(" "),
-            Span::styled(" ◀ ", Style::new().bg(BG_ELEVATED).fg(TEXT_SECONDARY)),
-            Span::raw(" "),
-            Span::styled(" ▶ ", Style::new().bg(BG_ELEVATED).fg(TEXT_MUTED)),
-        ]))
-        .style(Style::new().bg(BG_PANEL)),
-        nav_btns,
-    );
-
-    let search_focused = app.focus == Focus::Search;
-    let search_border = if search_focused {
-        SPOTIFY_GREEN
-    } else {
-        BORDER_SUBTLE
-    };
-    let search_block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::new().fg(search_border).bg(BG_ELEVATED))
-        .style(Style::new().bg(BG_ELEVATED));
-
-    let search_line = if search_focused {
-        let hint = if app.demo_mode { "" } else { "  (Enter buscar en Spotify)" };
-        Line::from(vec![
-            Span::styled(" ⌕ ", Style::new().fg(SPOTIFY_GREEN).bold()),
-            Span::styled(&app.search_query, Style::new().fg(TEXT_PRIMARY)),
-            Span::styled("▏", Style::new().fg(SPOTIFY_GREEN)),
-            Span::styled(hint, Style::new().fg(TEXT_MUTED)),
-        ])
-    } else if !app.search_query.is_empty() {
-        Line::from(vec![
-            Span::styled(" ⌕ ", Style::new().fg(SPOTIFY_GREEN)),
-            Span::styled(&app.search_query, Style::new().fg(TEXT_PRIMARY)),
-            Span::styled("  (Esc limpiar)", Style::new().fg(TEXT_MUTED)),
-        ])
-    } else {
-        Line::from(vec![
-            Span::styled(" ⌕ ", Style::new().fg(TEXT_SECONDARY)),
-            Span::styled("¿Qué quieres reproducir? (pulsa /)", Style::new().fg(TEXT_MUTED)),
-        ])
-    };
-    frame.render_widget(Paragraph::new(search_line).block(search_block), search_box);
-
-    frame.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(" ● ", Style::new().fg(SPOTIFY_GREEN)),
-            Span::styled(format!("{} ", app.username), Style::new().fg(TEXT_PRIMARY).bold()),
-        ]))
-        .alignment(Alignment::Right)
-        .style(Style::new().bg(BG_PANEL)),
-        profile,
-    );
 }
 
 fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &App) {
