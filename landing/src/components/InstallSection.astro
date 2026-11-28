@@ -1,26 +1,45 @@
 ---
 import { REPO_URL } from "../data/spotuify";
 
-const commands = [
+const installCommands = [
   {
-    label: "# Run with your Spotify account (guided browser setup on first run)",
-    cmd: "cargo run",
+    label: "# Clone and install spotuify + spty alias into ~/.local/bin",
+    cmd: "git clone https://github.com/markush0f/spotuify && cd spotuify && ./install.sh",
   },
   {
-    label: "# Try offline demo mode (no login or API required)",
-    cmd: "cargo run -- --demo",
+    label: "# Launch Spotuify (or use the short alias: spty)",
+    cmd: "spotuify",
   },
   {
     label: "# Switch UI language (en | es, or SPOTUIFY_LANG=es)",
-    cmd: "cargo run -- --lang es",
+    cmd: "spotuify --lang es",
   },
   {
-    label: "# Build an optimized release binary (thin LTO + strip)",
-    cmd: "cargo build --profile dist",
+    label: "# Update to the latest version",
+    cmd: "git pull && ./install.sh",
   },
   {
     label: "# Log out and clear OS keyring & cached session",
-    cmd: "cargo run -- --logout",
+    cmd: "spotuify --logout",
+  },
+];
+
+const devCommands = [
+  {
+    label: "# Run from source (debug profile)",
+    cmd: "cargo run",
+  },
+  {
+    label: "# Run offline demo from source",
+    cmd: "cargo run -- --demo",
+  },
+  {
+    label: "# Run unit & UI layout tests",
+    cmd: "cargo test",
+  },
+  {
+    label: "# Build optimized release binary (thin LTO + strip)",
+    cmd: "cargo build --profile dist",
   },
 ];
 
@@ -37,15 +56,30 @@ const pipewireConf = `context.properties = {
     <div class="grid grid-cols-1 items-start gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:gap-16">
       <!-- Left: Heading, Setup Steps & Requirements -->
       <div>
-        <h2 class="text-balance text-3xl font-bold tracking-[-0.025em] text-text-primary sm:text-4xl lg:text-[2.5rem] lg:leading-[1.12]">
+        <div class="inline-flex items-center gap-2 rounded border border-border-subtle bg-canvas px-2.5 py-1 text-xs text-text-muted">
+          <span class="text-spotify">$</span>
+          <span>./install.sh</span>
+          <span class="text-border-strong">│</span>
+          <span class="text-text-secondary">spotuify · spty</span>
+        </div>
+
+        <h2 class="mt-4 text-balance text-3xl font-bold tracking-[-0.025em] text-text-primary sm:text-4xl lg:text-[2.5rem] lg:leading-[1.12]">
           Up and playing in two minutes.
         </h2>
         <p class="mt-4 max-w-[54ch] text-base leading-relaxed text-text-secondary">
-          Clone the repository, try{" "}
+          Install once to get{" "}
           <code class="rounded bg-elevated px-2 py-0.5 text-sm text-spotify">
+            spotuify
+          </code>{" "}
+          and{" "}
+          <code class="rounded bg-elevated px-2 py-0.5 text-sm text-spotify">
+            spty
+          </code>{" "}
+          anywhere in your shell, or try{" "}
+          <code class="rounded bg-elevated px-2 py-0.5 text-sm text-text-primary">
             --demo
           </code>{" "}
-          right away, or connect your Spotify Premium account.
+          offline right away.
         </p>
 
         <ol class="mt-8 space-y-5 border-t border-border-subtle pt-7 text-sm leading-relaxed text-text-secondary sm:text-base">
@@ -63,8 +97,17 @@ const pipewireConf = `context.properties = {
               </a>{" "}
               and run{" "}
               <code class="rounded bg-panel px-2 py-0.5 text-sm text-text-primary">
-                cargo run
+                ./install.sh
+              </code>{" "}
+              to install{" "}
+              <code class="rounded bg-panel px-1.5 py-0.5 text-sm text-spotify">
+                spotuify
+              </code>{" "}
+              and{" "}
+              <code class="rounded bg-panel px-1.5 py-0.5 text-sm text-spotify">
+                spty
               </code>
+              .
             </span>
           </li>
           <li class="flex gap-3.5">
@@ -131,34 +174,76 @@ const pipewireConf = `context.properties = {
               <span class="text-spotify">&gt;</span> 24-bit truecolor terminal
             </li>
             <li class="flex items-center gap-2.5">
-              <span class="text-spotify">&gt;</span> Recent toolchain to build
+              <span class="text-spotify">&gt;</span> Rust toolchain to build
             </li>
           </ul>
         </div>
       </div>
 
-      <!-- Right: Cohesive Launch Commands Block -->
-      <div class="overflow-hidden rounded-lg border border-border-strong bg-panel">
-        <div class="flex items-center justify-between border-b border-border-subtle px-6 py-4">
-          <h3 class="text-sm font-bold uppercase tracking-[0.1em] text-text-primary">
-            Launch Commands
-          </h3>
-          <span class="text-xs text-text-muted">bash / cargo</span>
+      <!-- Right: Terminal Window with Install / Development Tabs -->
+      <div
+        class="overflow-hidden rounded-lg border border-border-strong bg-canvas shadow-[0_20px_60px_rgba(0,0,0,0.65)]"
+        data-terminal-tabs
+      >
+        <!-- Terminal Title Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-panel px-4 py-3">
+          <div class="flex items-center gap-2">
+            <span class="h-2.5 w-2.5 rounded-full bg-[#3a3a3a]" aria-hidden="true"></span>
+            <span class="h-2.5 w-2.5 rounded-full bg-[#3a3a3a]" aria-hidden="true"></span>
+            <span class="h-2.5 w-2.5 rounded-full bg-spotify/80" aria-hidden="true"></span>
+            <span class="ml-2 text-xs text-text-muted">~/spotuify — bash</span>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Command mode"
+            class="inline-flex rounded border border-border-subtle bg-canvas p-0.5 text-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="panel-install"
+              id="tab-install"
+              data-tab="install"
+              class="rounded-sm bg-spotify px-3 py-1 font-bold text-black transition-colors"
+            >
+              Install
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-dev"
+              id="tab-dev"
+              data-tab="dev"
+              class="rounded-sm px-3 py-1 text-text-secondary transition-colors hover:text-text-primary"
+            >
+              Development
+            </button>
+          </div>
         </div>
 
-        <div class="divide-y divide-border-subtle">
-          {commands.map((item) => (
-            <div class="px-6 py-5 transition-colors hover:bg-canvas/40">
+        <!-- Tab Panel: Install & Usage -->
+        <div
+          id="panel-install"
+          role="tabpanel"
+          aria-labelledby="tab-install"
+          data-panel="install"
+          class="divide-y divide-border-subtle/80"
+        >
+          {installCommands.map((item) => (
+            <div class="px-5 py-4 transition-colors hover:bg-panel/70">
               <div class="text-xs text-text-muted">{item.label}</div>
               <div class="mt-2 flex items-center justify-between gap-4">
-                <code class="text-sm font-medium text-text-primary sm:text-base">
-                  <span class="mr-2.5 text-spotify">$</span>
+                <code class="overflow-x-auto text-sm font-medium text-text-primary">
+                  <span class="mr-2 text-spotify select-none">$</span>
                   {item.cmd}
                 </code>
                 <button
                   type="button"
                   data-copy={item.cmd}
-                  class="shrink-0 rounded bg-elevated px-3 py-1 text-xs text-text-secondary transition-colors hover:bg-surface hover:text-text-primary"
+                  class="shrink-0 rounded border border-border-subtle bg-panel px-2.5 py-1 text-xs text-text-secondary transition-colors hover:border-spotify/60 hover:text-text-primary"
                 >
                   <span data-copy-label>copy</span>
                 </button>
@@ -166,7 +251,74 @@ const pipewireConf = `context.properties = {
             </div>
           ))}
         </div>
+
+        <!-- Tab Panel: Development -->
+        <div
+          id="panel-dev"
+          role="tabpanel"
+          aria-labelledby="tab-dev"
+          data-panel="dev"
+          hidden
+          class="divide-y divide-border-subtle/80"
+        >
+          {devCommands.map((item) => (
+            <div class="px-5 py-4 transition-colors hover:bg-panel/70">
+              <div class="text-xs text-text-muted">{item.label}</div>
+              <div class="mt-2 flex items-center justify-between gap-4">
+                <code class="overflow-x-auto text-sm font-medium text-text-primary">
+                  <span class="mr-2 text-spotify select-none">$</span>
+                  {item.cmd}
+                </code>
+                <button
+                  type="button"
+                  data-copy={item.cmd}
+                  class="shrink-0 rounded border border-border-subtle bg-panel px-2.5 py-1 text-xs text-text-secondary transition-colors hover:border-spotify/60 hover:text-text-primary"
+                >
+                  <span data-copy-label>copy</span>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <!-- Terminal Status Footer -->
+        <div class="flex items-center justify-between border-t border-border-subtle bg-panel px-4 py-2 text-[11px] text-text-muted">
+          <div class="flex items-center gap-2">
+            <span class="text-spotify">●</span>
+            <span>ready</span>
+            <span class="text-border-strong">│</span>
+            <span>aliases: spotuify, spty</span>
+          </div>
+          <span class="hidden sm:inline">updates notified in-app</span>
+        </div>
       </div>
     </div>
   </div>
 </section>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-terminal-tabs]').forEach((root) => {
+    const tabs = root.querySelectorAll<HTMLButtonElement>('[data-tab]');
+    const panels = root.querySelectorAll<HTMLElement>('[data-panel]');
+
+    const activate = (target: string) => {
+      tabs.forEach((t) => {
+        const active = t.dataset.tab === target;
+        t.setAttribute('aria-selected', String(active));
+        t.classList.toggle('bg-spotify', active);
+        t.classList.toggle('font-bold', active);
+        t.classList.toggle('text-black', active);
+        t.classList.toggle('text-text-secondary', !active);
+      });
+      panels.forEach((p) => {
+        p.hidden = p.dataset.panel !== target;
+      });
+    };
+
+    tabs.forEach((t) => {
+      t.addEventListener('click', () => {
+        if (t.dataset.tab) activate(t.dataset.tab);
+      });
+    });
+  });
+</script>
