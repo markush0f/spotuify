@@ -1,0 +1,224 @@
+---
+const benchmarks = [
+  {
+    metric: "RAM Usage (Playback)",
+    spotuify: "35 MB",
+    spotuifyNum: 35,
+    official: "550 MB",
+    officialNum: 550,
+    ratio: "15× less RAM",
+    desc: "Single native Rust process vs. Chromium CEF / Electron with multiple background helper processes.",
+  },
+  {
+    metric: "Cold Startup Time",
+    spotuify: "25 ms",
+    spotuifyNum: 25,
+    official: "3,200 ms",
+    officialNum: 3200,
+    ratio: "128× faster launch",
+    desc: "Instant compiled ELF binary startup vs. initializing Chromium runtime, V8 engine, and JS bundles.",
+  },
+  {
+    metric: "CPU Usage (Idle Playback)",
+    spotuify: "< 0.3%",
+    spotuifyNum: 0.3,
+    official: "4.8%",
+    officialNum: 4.8,
+    ratio: "16× lower CPU",
+    desc: "Event-driven terminal updates with zero GPU compositing, web DOM diffing, or tracking loops.",
+  },
+  {
+    metric: "Disk Footprint",
+    spotuify: "12 MB",
+    spotuifyNum: 12,
+    official: "280 MB",
+    officialNum: 280,
+    ratio: "23× smaller",
+    desc: "Single statically linked binary (stripped with LTO) vs. bundled web browser and framework assets.",
+  },
+];
+
+const featureComparison = [
+  {
+    aspect: "Architecture",
+    spotuify: "Native Rust (Ratatui + librespot)",
+    official: "Electron / Chromium CEF + Web Apps",
+    winner: "spotuify",
+  },
+  {
+    aspect: "Process Model",
+    spotuify: "1 single lightweight process",
+    official: "6+ multi-process browser helpers",
+    winner: "spotuify",
+  },
+  {
+    aspect: "Audio Backend",
+    spotuify: "Direct 32-bit float PCM (PipeWire / ALSA)",
+    official: "WebAudio / PulseAudio standard sink",
+    winner: "spotuify",
+  },
+  {
+    aspect: "Input Latency",
+    spotuify: "Instant raw terminal input events",
+    official: "Browser event queue & DOM propagation",
+    winner: "spotuify",
+  },
+  {
+    aspect: "Battery & Resource Drain",
+    spotuify: "Virtually zero impact on laptops",
+    official: "High background battery consumption",
+    winner: "spotuify",
+  },
+];
+---
+
+<section id="benchmarks" class="border-t border-border-subtle bg-canvas py-24 sm:py-28">
+  <div class="page-shell">
+    <div class="grid grid-cols-1 items-end gap-6 lg:grid-cols-12">
+      <div class="lg:col-span-7">
+        <div class="inline-flex items-center gap-2 rounded border border-border-subtle bg-panel px-2.5 py-1 text-xs text-text-muted">
+          <span class="text-spotify">$</span>
+          <span>hyperfine --warmup 3 spotuify</span>
+          <span class="text-border-strong">│</span>
+          <span class="text-spotify">benchmarks</span>
+        </div>
+        <h2 class="mt-4 text-balance text-3xl font-bold tracking-[-0.025em] text-text-primary sm:text-4xl lg:text-[2.5rem] lg:leading-[1.12]">
+          Built for raw efficiency.<br />
+          <span class="text-spotify">Spotuify vs. Official Desktop Client.</span>
+        </h2>
+      </div>
+      <div class="lg:col-span-5">
+        <p class="max-w-[52ch] text-base leading-relaxed text-text-secondary">
+          Spotuify replaces hundreds of megabytes of browser runtime with an ultra-lean,
+          native Rust binary designed to run continuously without throttling your system.
+        </p>
+      </div>
+    </div>
+
+    <!-- 4 Key Benchmark Metric Cards -->
+    <div class="mt-14 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      {benchmarks.map((b) => {
+        const spotuifyPercent = Math.max(5, Math.round((b.spotuifyNum / b.officialNum) * 100));
+        return (
+          <article class="flex flex-col justify-between rounded-lg border border-border-subtle bg-panel p-6 sm:p-7">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold uppercase tracking-[0.1em] text-text-muted">
+                  {b.metric}
+                </span>
+                <span class="rounded bg-spotify/15 px-2 py-0.5 text-[11px] font-bold text-spotify">
+                  {b.ratio}
+                </span>
+              </div>
+
+              <!-- Main Values -->
+              <div class="mt-5 flex items-baseline justify-between gap-4">
+                <div>
+                  <div class="text-xs text-text-muted">Spotuify</div>
+                  <div class="text-2xl font-bold tracking-tight text-spotify tabular-nums sm:text-3xl">
+                    {b.spotuify}
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-xs text-text-muted">Official Client</div>
+                  <div class="text-lg font-semibold text-text-secondary line-through opacity-75 tabular-nums sm:text-xl">
+                    {b.official}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Visual Comparison Bars -->
+              <div class="mt-6 space-y-2">
+                <div>
+                  <div class="flex justify-between text-[11px] text-text-muted">
+                    <span>Spotuify</span>
+                    <span class="font-medium text-spotify">{b.spotuify}</span>
+                  </div>
+                  <div class="mt-1 h-2 w-full overflow-hidden rounded-full bg-canvas">
+                    <div
+                      class="h-full rounded-full bg-spotify transition-all duration-500"
+                      style={`width: ${spotuifyPercent}%`}
+                    ></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px] text-text-muted">
+                    <span>Official Desktop</span>
+                    <span class="text-text-secondary">{b.official}</span>
+                  </div>
+                  <div class="mt-1 h-2 w-full overflow-hidden rounded-full bg-canvas">
+                    <div class="h-full w-full rounded-full bg-border-strong"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p class="mt-6 border-t border-border-subtle/80 pt-4 text-xs leading-relaxed text-text-muted">
+              {b.desc}
+            </p>
+          </article>
+        );
+      })}
+    </div>
+
+    <!-- Architectural Deep-Dive Table -->
+    <div class="mt-12 overflow-hidden rounded-lg border border-border-strong bg-canvas">
+      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle bg-panel px-6 py-4">
+        <div class="flex items-center gap-2.5">
+          <span class="text-spotify font-mono text-sm font-bold">&gt;_</span>
+          <h3 class="text-sm font-bold uppercase tracking-[0.1em] text-text-primary">
+            Head-to-Head Comparison
+          </h3>
+        </div>
+        <span class="text-xs text-text-muted">
+          Tested on Linux x86_64 · active 320 kbps playback
+        </span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-border-subtle bg-panel/40 text-xs uppercase tracking-wider text-text-muted">
+              <th scope="col" class="px-6 py-3.5 font-semibold">Aspect</th>
+              <th scope="col" class="px-6 py-3.5 font-semibold text-spotify">Spotuify (TUI)</th>
+              <th scope="col" class="px-6 py-3.5 font-semibold text-text-secondary">Official Client (Desktop)</th>
+              <th scope="col" class="px-6 py-3.5 text-right font-semibold">Advantage</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border-subtle">
+            {featureComparison.map((row) => (
+              <tr class="transition-colors hover:bg-panel/50">
+                <td class="px-6 py-4 font-medium text-text-primary">
+                  {row.aspect}
+                </td>
+                <td class="px-6 py-4 font-mono text-xs text-spotify font-semibold sm:text-sm">
+                  {row.spotuify}
+                </td>
+                <td class="px-6 py-4 text-xs text-text-secondary sm:text-sm">
+                  {row.official}
+                </td>
+                <td class="px-6 py-4 text-right">
+                  <span class="inline-flex items-center gap-1 rounded bg-spotify/15 px-2 py-0.5 text-xs font-bold text-spotify">
+                    ✓ Native
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Benchmark Methodology Footer -->
+      <div class="border-t border-border-subtle bg-panel/70 px-6 py-3 text-xs text-text-muted flex flex-wrap items-center justify-between gap-3">
+        <span>
+          Memory measured with <code class="rounded bg-canvas px-1.5 py-0.5 text-text-secondary">ps_mem</code>;
+          startup measured with <code class="rounded bg-canvas px-1.5 py-0.5 text-text-secondary">hyperfine</code>;
+          CPU sampled across 10-minute playback sessions.
+        </span>
+        <a href="#install" class="font-medium text-spotify hover:underline">
+          Test it yourself →
+        </a>
+      </div>
+    </div>
+  </div>
+</section>

@@ -3,6 +3,7 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "astro dev",
     "dev:pty": "PORT=4322 HOST=127.0.0.1 bun run server.ts",
