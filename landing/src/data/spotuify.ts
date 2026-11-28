@@ -62,10 +62,10 @@ export const FEATURES: FeatureItem[] = [
     tag: 'AUDIO',
     title: 'Studio-grade playback built in',
     description:
-      'Plays directly from your terminal at 320 kbps with seamless gapless transitions, dynamic loudness balancing, and instant next-track preloading.',
+      'Plays directly from your terminal at 320 kbps with gapless transitions, transparent ReplayGain normalisation (no limiter, never clips), and 32-bit float PCM output.',
     highlights: [
+      'PipeWire quality 14 (100 ms) & optional bit-perfect 44.1 kHz',
       'No separate background daemon required',
-      'Consistent volume across albums & playlists',
       'Automatic recovery if your audio service restarts',
     ],
   },

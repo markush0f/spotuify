@@ -8,15 +8,15 @@ const stages = [
   },
   {
     step: '02',
-    title: 'Dynamic Loudness',
-    badge: 'AUTO NORM',
-    desc: 'Automatically balances volume across different albums and eras while preserving dynamic range and punch.',
+    title: 'ReplayGain Normalisation',
+    badge: 'REPLAYGAIN',
+    desc: 'Pure ReplayGain capped at track peak — consistent volume across albums with no limiter, no pumping, and zero clipping.',
   },
   {
     step: '03',
     title: 'Studio-Grade Output',
     badge: '32-BIT FLOAT',
-    desc: 'Delivers uncompressed high-precision audio straight to your system sound server at 50 ms latency with automatic recovery.',
+    desc: 'Pipes 32-bit float PCM straight to PipeWire (quality 14, 100 ms latency) or PulseAudio with optional bit-perfect 44.1 kHz and auto recovery.',
   },
   {
     step: '04',
@@ -44,7 +44,7 @@ const stages = [
       </div>
 
       <div class="rounded border border-border-strong bg-panel px-3.5 py-2 text-[11px] text-text-secondary">
-        <span class="text-spotify">[OK]</span> stream: 320 kbps · output: 32-bit float · latency: 50 ms
+        <span class="text-spotify">[OK]</span> stream: 320 kbps · output: 32-bit float · quality: 14 · latency: 100 ms
       </div>
     </div>
 

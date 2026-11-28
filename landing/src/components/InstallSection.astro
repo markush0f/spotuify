@@ -3,7 +3,7 @@ import { REPO_URL } from '../data/spotuify';
 
 const commands = [
   {
-    label: '# Run with your Spotify account (OAuth login on first run)',
+    label: '# Run with your Spotify account (guided browser setup on first run)',
     cmd: 'cargo run',
   },
   {
@@ -11,17 +11,22 @@ const commands = [
     cmd: 'cargo run -- --demo',
   },
   {
-    label: '# Build an optimized release binary',
+    label: '# Switch UI language (en | es, or SPOTUIFY_LANG=es)',
+    cmd: 'cargo run -- --lang es',
+  },
+  {
+    label: '# Build an optimized release binary (thin LTO + strip)',
     cmd: 'cargo build --profile dist',
   },
   {
-    label: '# Log out and clear cached session',
+    label: '# Log out and clear OS keyring & cached session',
     cmd: 'cargo run -- --logout',
   },
 ];
 
-const envBlock = `SPOTUIFY_CLIENT_ID=your_client_id_here
-SPOTUIFY_REDIRECT_URI=http://127.0.0.1:8898/login`;
+const pipewireConf = `context.properties = {
+    default.clock.allowed-rates = [ 44100 48000 ]
+}`;
 ---
 
 <section id="install" class="border-t border-border-subtle bg-[#060606] py-20 sm:py-24">
@@ -50,37 +55,37 @@ SPOTUIFY_REDIRECT_URI=http://127.0.0.1:8898/login`;
             <li class="flex gap-2.5">
               <span class="font-bold text-spotify">1.</span>
               <span>
-                Clone <a href={REPO_URL} target="_blank" rel="noopener noreferrer" class="text-text-primary underline decoration-border-strong underline-offset-4 hover:text-spotify">markush0f/spotuify</a>.
+                Clone <a href={REPO_URL} target="_blank" rel="noopener noreferrer" class="text-text-primary underline decoration-border-strong underline-offset-4 hover:text-spotify">markush0f/spotuify</a> and run <code class="rounded bg-canvas px-1.5 py-0.5 text-[11px] text-text-primary">cargo run</code> — no <code class="rounded bg-canvas px-1 py-0.5 text-[11px] text-text-primary">.env</code> required.
               </span>
             </li>
             <li class="flex gap-2.5">
               <span class="font-bold text-spotify">2.</span>
               <span>
-                Create an app in the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer" class="text-text-primary underline decoration-border-strong underline-offset-4 hover:text-spotify">Spotify Developer Dashboard</a>
-                with Redirect URI <code class="rounded bg-canvas px-1.5 py-0.5 text-[11px] text-text-primary">http://127.0.0.1:8898/login</code>.
+                On first launch, Spotuify opens a guided local setup page to paste your
+                <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer" class="text-text-primary underline decoration-border-strong underline-offset-4 hover:text-spotify">Spotify Developer</a>
+                Client ID (<code class="rounded bg-canvas px-1.5 py-0.5 text-[11px] text-text-primary">http://127.0.0.1:8898/login</code>).
               </span>
             </li>
             <li class="flex gap-2.5">
               <span class="font-bold text-spotify">3.</span>
               <span>
-                Copy <code class="rounded bg-canvas px-1 py-0.5 text-[11px] text-text-primary">.env.example</code> to
-                <code class="rounded bg-canvas px-1 py-0.5 text-[11px] text-text-primary">.env</code> and paste your Client ID:
+                Sign in with Spotify — your OAuth token is stored in your OS keyring (with <code class="rounded bg-canvas px-1 py-0.5 text-[11px] text-text-primary">0600</code> fallback on headless Linux).
               </span>
             </li>
           </ol>
 
           <div class="mt-4 overflow-hidden rounded border border-border-strong bg-canvas">
             <div class="flex items-center justify-between border-b border-border-subtle px-3 py-1.5">
-              <span class="text-[11px] text-text-muted">.env</span>
+              <span class="text-[11px] text-text-muted">optional: bit-perfect 44.1 kHz (~/.config/pipewire/pipewire.conf.d/10-spotuify-rates.conf)</span>
               <button
                 type="button"
-                data-copy={envBlock}
+                data-copy={pipewireConf}
                 class="rounded bg-elevated px-2 py-0.5 text-[10px] text-text-secondary transition-colors hover:text-text-primary"
               >
                 <span data-copy-label>copy</span>
               </button>
             </div>
-            <pre class="overflow-x-auto p-3 text-xs leading-relaxed text-text-primary"><code>{envBlock}</code></pre>
+            <pre class="overflow-x-auto p-3 text-xs leading-relaxed text-text-primary"><code>{pipewireConf}</code></pre>
           </div>
         </div>
 
