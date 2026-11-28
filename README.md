@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="landing/public/modes/hd.jpg" alt="Spotuify TUI in HD graphics mode" width="900" />
+  <video src="landing/public/demo-final.mp4" width="900" controls></video>
 </p>
 
 ---
