@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot.jpg" alt="Spotuify TUI Screenshot" width="900" />
+  <img src="landing/public/modes/hd.jpg" alt="Spotuify TUI in HD graphics mode" width="900" />
 </p>
 
 ---
