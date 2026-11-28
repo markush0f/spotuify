@@ -21,7 +21,9 @@
   - Library sidebar with vector icon, real playlist covers, and rounded gradient fallback thumbnails.
   - *Now Playing* right panel with high-resolution album artwork and an expanded **Up Next** queue (up to 20 tracks).
   - Bottom player dock with anti-aliased vector transport controls, interactive progress scrubber, animated audio equalizer, and volume slider.
-  - Automatic detection of the best terminal graphics protocol (**Kitty**, **Sixel**, **iTerm2**, or **Halfblocks** fallback).
+  - **Adaptive Display Modes** (detected automatically at startup):
+    - **HD Graphics mode** (**Kitty**, **Ghostty**, **WezTerm**, **Konsole**, **Foot**, **iTerm2** via Kitty / Sixel / iTerm2 protocols): high-resolution album covers and anti-aliased vector icons.
+    - **Clean Text mode** (**Ptyxis**, **GNOME Terminal**, **Alacritty**, **SSH**, or any 24-bit truecolor terminal without image protocols): skips pixelated halfblocks completely and renders crisp Unicode icons, a rounded player card with inline progress bar, a live animated waveform, and **dynamic accent colors** extracted from each song's cover art.
 - **High-Fidelity Audio (`320 kbps` + `32-bit float`)**:
   - Native streaming via `librespot` at **Very High quality (`320 kbps` Ogg Vorbis)** with gapless playback and automatic next-track preloading.
   - Transparent ReplayGain normalisation (`NormalisationMethod::Basic`, `NormalisationType::Auto`) — no limiter, never clips.
@@ -44,7 +46,9 @@
 - **Rust** (edition 2024 / recent toolchain).
 - **Spotify Premium account** (required by `librespot` and Spotify Development Mode).
 - **Linux audio**: `pw-cat` (PipeWire, recommended), `paplay` (PulseAudio), or `aplay` (ALSA).
-- 24-bit truecolor terminal (**Kitty**, **Ghostty**, **WezTerm**, **Alacritty**, or **Foot** recommended for crisp artwork and vector icons).
+- Any 24-bit truecolor terminal:
+  - **HD artwork & vector icons**: **Kitty**, **Ghostty**, **WezTerm**, **Konsole**, **Foot**, or **iTerm2**.
+  - **Clean adaptive TUI (no pixelation)**: **Ptyxis**, **GNOME Terminal**, **Alacritty**, **Windows Terminal**, or over **SSH** (automatically uses Unicode UI + dynamic accent colors sampled from each track's cover).
 
 ### Bit-perfect sample rate (optional)
 
@@ -118,36 +122,6 @@ cargo build --profile dist
 - **Header**: click `Home`, `<` / `>` navigation buttons, search bar, and search action/clear badge.
 - **Library & Lists**: click to open/select (second click or `#` column plays immediately), click `♥` to toggle like, mouse wheel to scroll.
 - **Player Bar**: click transport controls (`⇄`, `⏮`, `▶/⏸`, `⏭`, `↻`), click or **drag** progress scrubber and volume slider, scroll wheel over volume (`±5%`), click percentage/`MUTE` badge to mute.
-
----
-
-## Architecture
-
-```text
-src/
-├── main.rs            # Event loop (keyboard, mouse, audio events, async API)
-├── app/
-│   ├── mod.rs         # Core App state, public types, playback & cover accessors
-│   ├── hit_map.rs     # Zero-allocation UiHitMap for mouse hit-testing
-│   ├── search.rs      # Global search, artists/albums, detail views & pagination
-│   ├── input.rs       # Keyboard navigation & shortcuts
-│   ├── mouse.rs       # Zero-clone mouse click, drag & scroll handling
-│   └── demo.rs        # Offline --demo data & search fixtures
-├── ui/
-│   ├── mod.rs         # Theme palette, draw() orchestrator & shared helpers
-│   ├── header.rs      # Unified top bar (logo, Home, search pill, profile)
-│   ├── sidebar.rs     # Library panel, vector icon, playlist cards & scrollbar
-│   ├── banner.rs      # Playlist/artist/album hero banner & mode tabs
-│   ├── tables.rs      # Tracks, Artists, and Albums interactive tables
-│   ├── now_playing.rs # Right panel (high-res cover, metadata & Up Next queue)
-│   └── player_bar.rs  # Bottom dock (scrubber, vector controls, equalizer, volume)
-├── player.rs          # librespot audio engine (320 kbps, normalisation, PipeWire f32)
-├── player_icons.rs    # Anti-aliased vector icon renderer and embedded app logo
-├── i18n.rs            # TOML-backed localization loader (locales/en.toml, locales/es.toml)
-├── spotify_api.rs     # Spotify Web API client (2026 Dev Mode) + librespot-metadata
-├── covers.rs          # Async cover art download, disk cache, and Lanczos3 encoding
-└── auth.rs            # OAuth PKCE flow and persistent librespot session
-```
 
 ---
 
