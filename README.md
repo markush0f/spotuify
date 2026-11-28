@@ -50,19 +50,9 @@
 
 ## Setup (Spotify OAuth)
 
-1. Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
-2. Add this **Redirect URI** in your app settings:
-   ```text
-   http://127.0.0.1:8898/login
-   ```
-3. Copy `.env.example` to `.env` and set your `Client ID`:
-   ```bash
-   cp .env.example .env
-   ```
-   ```env
-   SPOTUIFY_CLIENT_ID=your_client_id_here
-   SPOTUIFY_REDIRECT_URI=http://127.0.0.1:8898/login
-   ```
+No `.env` file is required. On first run, `spotuify` opens a small local setup page in your browser that guides you through creating a personal Spotify app (`http://127.0.0.1:8898/login`) and saves your `Client ID` to `~/.config/spotuify/client_id.txt`.
+
+> Optional: you can still pass `SPOTUIFY_CLIENT_ID` (and `SPOTUIFY_REDIRECT_URI`) via environment variables or a `.env` file (see `.env.example`).
 
 ---
 
