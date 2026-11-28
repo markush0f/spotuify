@@ -1,6 +1,8 @@
 ---
 import { METRICS } from "../data/spotuify";
-import TerminalDemo from "./TerminalDemo.astro";
+import DemoVideo from "./DemoVideo.astro";
+// Live interactive PTY terminal (enable when hosting with `landing/server.ts`):
+// import TerminalDemo from "./TerminalDemo.astro";
 ---
 
 <section class="bg-pixel-grid relative overflow-hidden pt-12 pb-16 sm:pt-16 sm:pb-20 lg:pt-20">
@@ -53,6 +55,16 @@ import TerminalDemo from "./TerminalDemo.astro";
         </div>
 
         <p class="mt-6 text-xs leading-relaxed text-text-muted sm:text-sm">
+          <span class="text-spotify">&gt;</span> Recorded from the real{" "}
+          <span class="text-text-secondary">spotuify --demo</span> binary —
+          navigate with <span class="text-text-secondary">Tab</span>,
+          <span class="text-text-secondary">j/k</span>,
+          <span class="text-text-secondary">Enter</span>,
+          <span class="text-text-secondary">Space</span>,
+          <span class="text-text-secondary">/</span> search, or mouse controls.
+        </p>
+        <!-- Interactive PTY hint (uncomment together with TerminalDemo):
+        <p class="mt-6 text-xs leading-relaxed text-text-muted sm:text-sm">
           <span class="text-spotify">&gt;</span> Live interactive session —
           click inside and try <span class="text-text-secondary">Tab</span>,
           <span class="text-text-secondary">j/k</span>,
@@ -60,11 +72,13 @@ import TerminalDemo from "./TerminalDemo.astro";
           <span class="text-text-secondary">Space</span>,
           <span class="text-text-secondary">/</span> search, or mouse controls.
         </p>
+        -->
       </div>
 
-      <!-- Right Column: Live Interactive Spotuify Terminal -->
+      <!-- Right Column: Static Demo Video (swap with TerminalDemo for live PTY hosting) -->
       <div class="min-w-0">
-        <TerminalDemo />
+        <DemoVideo />
+        <!-- <TerminalDemo /> -->
       </div>
     </div>
 
