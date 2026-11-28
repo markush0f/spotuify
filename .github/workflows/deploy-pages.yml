@@ -35,6 +35,8 @@ jobs:
 
       - name: Build Astro site
         working-directory: ./landing
+        env:
+          GITHUB_PAGES: "true"
         run: ASTRO_TELEMETRY_DISABLED=1 bun run build
 
       - name: Upload artifact
