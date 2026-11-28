@@ -1,13 +1,14 @@
 ---
-import AudioPipeline from '../components/AudioPipeline.astro';
-import Benchmarks from '../components/Benchmarks.astro';
-import Controls from '../components/Controls.astro';
-import Features from '../components/Features.astro';
-import Footer from '../components/Footer.astro';
-import Hero from '../components/Hero.astro';
-import InstallSection from '../components/InstallSection.astro';
-import Navbar from '../components/Navbar.astro';
-import Layout from '../layouts/Layout.astro';
+import AudioPipeline from "../components/AudioPipeline.astro";
+import Benchmarks from "../components/Benchmarks.astro";
+import Controls from "../components/Controls.astro";
+import DisplayModes from "../components/DisplayModes.astro";
+import Features from "../components/Features.astro";
+import Footer from "../components/Footer.astro";
+import Hero from "../components/Hero.astro";
+import InstallSection from "../components/InstallSection.astro";
+import Navbar from "../components/Navbar.astro";
+import Layout from "../layouts/Layout.astro";
 ---
 
 <Layout>
@@ -15,6 +16,7 @@ import Layout from '../layouts/Layout.astro';
   <main>
     <Hero />
     <Features />
+    <DisplayModes />
     <Benchmarks />
     <AudioPipeline />
     <Controls />
@@ -24,16 +26,16 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+  document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
       const text = btn.dataset.copy;
       if (!text) return;
       try {
         await navigator.clipboard.writeText(text);
-        const label = btn.querySelector<HTMLElement>('[data-copy-label]');
+        const label = btn.querySelector<HTMLElement>("[data-copy-label]");
         if (label) {
           const prev = label.textContent;
-          label.textContent = 'Copied!';
+          label.textContent = "Copied!";
           window.setTimeout(() => {
             label.textContent = prev;
           }, 1600);

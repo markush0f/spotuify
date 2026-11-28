@@ -1,0 +1,161 @@
+---
+const modes = [
+  {
+    id: "hd",
+    title: "HD graphics",
+    src: "/modes/hd.jpg",
+    alt: "Spotuify in HD graphics mode, with full-resolution album covers and vector icons",
+    body: "On terminals with Kitty, Sixel, or iTerm2 graphics, album covers and icons render at full resolution. Spotuify picks the protocol by itself.",
+    terms: ["Ghostty", "Kitty", "WezTerm", "Konsole", "Foot", "iTerm2"],
+  },
+  {
+    id: "text",
+    title: "Clean text",
+    src: "/modes/text.jpg",
+    alt: "Spotuify in clean text mode, with Unicode controls and no album photos",
+    body: "On text-only terminals, Spotuify skips pixelated halfblocks. Controls stay crisp Unicode, the waveform animates, and the accent color is sampled from the cover.",
+    terms: ["Ptyxis", "GNOME Terminal", "Alacritty", "SSH"],
+  },
+];
+---
+
+<section id="display" class="border-t border-border-subtle py-24 sm:py-28">
+  <div class="page-shell">
+    <div class="grid grid-cols-1 items-end gap-6 lg:grid-cols-12">
+      <div class="lg:col-span-7 text-3xl font-bold">
+        <h2 class="text-balance text-3xl font-bold tracking-[-0.025em] text-text-primary sm:text-4xl lg:text-[2.5rem] lg:leading-[1.12]">
+          Same app.
+          <br />
+          <span class="text-spotify">Two ways it draws.</span>
+        </h2>
+      </div>
+      <div class="lg:col-span-5">
+        <p class="max-w-[52ch] text-base leading-relaxed text-text-secondary">
+          No flag to set. Spotuify asks the terminal what it can draw, then uses
+          photos or clean text.
+        </p>
+      </div>
+    </div>
+
+    <div
+      data-display-tabs
+      class="mt-12 overflow-hidden rounded-lg border border-border-strong bg-canvas shadow-[0_24px_64px_rgba(0,0,0,0.85)]"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-panel px-4 py-3">
+        <div class="flex items-center gap-2">
+          <span
+            class="h-2.5 w-2.5 rounded-full bg-[#3a3a3a]"
+            aria-hidden="true"
+          ></span>
+          <span
+            class="h-2.5 w-2.5 rounded-full bg-[#3a3a3a]"
+            aria-hidden="true"
+          ></span>
+          <span
+            class="h-2.5 w-2.5 rounded-full bg-spotify/80"
+            aria-hidden="true"
+          ></span>
+          <span class="ml-2 text-xs text-text-muted">~/spotuify</span>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Display mode"
+          class="inline-flex rounded border border-border-subtle bg-canvas p-0.5 text-xs"
+        >
+          {modes.map((mode, i) => (
+            <button
+              type="button"
+              role="tab"
+              id={`display-tab-${mode.id}`}
+              aria-selected={i === 0 ? "true" : "false"}
+              aria-controls={`display-panel-${mode.id}`}
+              data-tab={mode.id}
+              class:list={[
+                "min-h-9 rounded-sm px-3 py-1.5 transition-colors",
+                i === 0
+                  ? "bg-spotify font-bold text-black"
+                  : "text-text-secondary hover:text-text-primary",
+              ]}
+            >
+              {mode.title}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {modes.map((mode, i) => (
+        <div
+          id={`display-panel-${mode.id}`}
+          role="tabpanel"
+          aria-labelledby={`display-tab-${mode.id}`}
+          data-panel={mode.id}
+          hidden={i !== 0}
+        >
+          <div class="flex aspect-[1600/917] items-center justify-center bg-black">
+            <img
+              src={mode.src}
+              alt={mode.alt}
+              width="1600"
+              height={mode.id === "text" ? 917 : 864}
+              class="max-h-full max-w-full object-contain"
+              decoding="async"
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+
+    <div class="mt-6">
+      {modes.map((mode, i) => (
+        <div data-caption={mode.id} hidden={i !== 0}>
+          <p class="max-w-[72ch] text-sm leading-relaxed text-text-secondary sm:text-base">
+            {mode.body}
+          </p>
+          <ul class="mt-4 flex flex-wrap gap-2">
+            {mode.terms.map((term) => (
+              <li class="rounded border border-border-strong bg-panel px-3 py-1 text-xs text-text-primary">
+                {term}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<script>
+  document
+    .querySelectorAll<HTMLElement>("[data-display-tabs]")
+    .forEach((root) => {
+      const tabs = root.querySelectorAll<HTMLButtonElement>("[data-tab]");
+      const panels = root.querySelectorAll<HTMLElement>("[data-panel]");
+      const captions =
+        root.parentElement?.querySelectorAll<HTMLElement>("[data-caption]") ??
+        [];
+
+      const activate = (id: string) => {
+        tabs.forEach((tab) => {
+          const on = tab.dataset.tab === id;
+          tab.setAttribute("aria-selected", String(on));
+          tab.classList.toggle("bg-spotify", on);
+          tab.classList.toggle("font-bold", on);
+          tab.classList.toggle("text-black", on);
+          tab.classList.toggle("text-text-secondary", !on);
+        });
+        panels.forEach((panel) => {
+          panel.hidden = panel.dataset.panel !== id;
+        });
+        captions.forEach((caption) => {
+          caption.hidden = caption.dataset.caption !== id;
+        });
+      };
+
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          if (tab.dataset.tab) activate(tab.dataset.tab);
+        });
+      });
+    });
+</script>
