@@ -24,8 +24,8 @@
   - Automatic detection of the best terminal graphics protocol (**Kitty**, **Sixel**, **iTerm2**, or **Halfblocks** fallback).
 - **High-Fidelity Audio (`320 kbps` + `32-bit float`)**:
   - Native streaming via `librespot` at **Very High quality (`320 kbps` Ogg Vorbis)** with gapless playback and automatic next-track preloading.
-  - Dynamic loudness normalisation (`NormalisationMethod::Dynamic`, `NormalisationType::Auto`).
-  - Direct **32-bit float (`f32`)** PCM output to PipeWire (`pw-cat --format f32 --quality 10 --latency 50ms --media-role Music`) and PulseAudio (`paplay --format=float32le`), with automatic fallback to `aplay` (`S16_LE` + triangular dither).
+  - Transparent ReplayGain normalisation (`NormalisationMethod::Basic`, `NormalisationType::Auto`) — no limiter, never clips.
+  - Direct **32-bit float (`f32`)** PCM output to PipeWire (`pw-cat --format f32 --quality 14 --latency 100ms --media-role Music`) and PulseAudio (`paplay --format=float32le`), with automatic fallback to `aplay` (`S16_LE` + triangular dither).
   - Local audio cache and automatic sink recovery if the audio daemon restarts.
 - **Global Spotify Search**:
   - Live debounced search (350 ms) or instant search on `Enter`.
@@ -45,6 +45,21 @@
 - **Spotify Premium account** (required by `librespot` and Spotify Development Mode).
 - **Linux audio**: `pw-cat` (PipeWire, recommended), `paplay` (PulseAudio), or `aplay` (ALSA).
 - 24-bit truecolor terminal (**Kitty**, **Ghostty**, **WezTerm**, **Alacritty**, or **Foot** recommended for crisp artwork and vector icons).
+
+### Bit-perfect sample rate (optional)
+
+Spotify streams at 44.1 kHz. By default PipeWire runs at 48 kHz and resamples; adding this file lets PipeWire switch to 44.1 kHz while Spotuify plays so no resampling happens:
+
+```conf
+# ~/.config/pipewire/pipewire.conf.d/10-spotuify-rates.conf
+context.properties = {
+    default.clock.allowed-rates = [ 44100 48000 ]
+}
+```
+
+```bash
+systemctl --user restart pipewire pipewire-pulse wireplumber
+```
 
 ---
 

@@ -16,8 +16,8 @@ export const METRICS: MetricItem[] = [
   },
   {
     flag: '--latency',
-    value: '50 ms',
-    label: 'Ultra-Low Latency',
+    value: '100 ms',
+    label: 'Glitch-Free Playback',
     detail: 'Direct studio-grade audio output with auto recovery',
   },
   {

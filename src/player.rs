@@ -1,6 +1,6 @@
 //! Native Spotify audio playback engine built on `librespot`.
 //!
-//! Streams 320 kbps Ogg Vorbis with gapless playback and dynamic loudness
+//! Streams 320 kbps Ogg Vorbis with gapless playback and ReplayGain loudness
 //! normalisation, piping 32-bit float PCM (`f32`) directly into PipeWire
 //! (`pw-cat`) or PulseAudio (`paplay`), with an `aplay` (`s16`) fallback.
 
@@ -60,7 +60,8 @@ impl SpotifyPlayer {
             gapless: true,
             normalisation: true,
             normalisation_type: NormalisationType::Auto,
-            normalisation_method: NormalisationMethod::Dynamic,
+            // Basic = pure ReplayGain capped at the track peak: no limiter, no pumping.
+            normalisation_method: NormalisationMethod::Basic,
             ..PlayerConfig::default()
         };
         let player = Player::new(
@@ -245,9 +246,9 @@ impl PipeSink {
                     "--format",
                     "f32",
                     "--quality",
-                    "10",
+                    "14",
                     "--latency",
-                    "50ms",
+                    "100ms",
                     "--media-role",
                     "Music",
                     "--properties",
@@ -263,7 +264,7 @@ impl PipeSink {
                     "--rate=44100",
                     "--channels=2",
                     "--format=float32le",
-                    "--latency-msec=50",
+                    "--latency-msec=100",
                     "--client-name=Spotuify",
                     "--property=media.role=music",
                 ],
