@@ -33,12 +33,6 @@ pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
         ]));
 
     // --- Internal Library Header: crisp vector 3-books icon + "Tu biblioteca" + count ---
-    let [icon_col, _gap, title_col] = header_area.layout(&Layout::horizontal([
-        Constraint::Length(SIDEBAR_ICON_COLS),
-        Constraint::Length(1),
-        Constraint::Fill(1),
-    ]));
-
     let lib_icon = app.header_icons().and_then(|i| {
         if lib_focused {
             i.library_focused.as_ref()
@@ -46,6 +40,17 @@ pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
             i.library_idle.as_ref()
         }
     });
+    let icon_w = if lib_icon.is_some() {
+        SIDEBAR_ICON_COLS
+    } else {
+        2
+    };
+    let [icon_col, _gap, title_col] = header_area.layout(&Layout::horizontal([
+        Constraint::Length(icon_w),
+        Constraint::Length(1),
+        Constraint::Fill(1),
+    ]));
+
     if let Some(proto) = lib_icon {
         frame.render_widget(
             Image::new(proto),
@@ -59,13 +64,19 @@ pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
     } else {
         frame.render_widget(
             Paragraph::new(Span::styled(
-                " ▤ ",
+                "▤",
                 Style::new()
                     .fg(if lib_focused { SPOTIFY_GREEN } else { TEXT_PRIMARY })
                     .bold(),
             ))
+            .alignment(Alignment::Center)
             .style(Style::new().bg(BG_PANEL)),
-            icon_col,
+            Rect {
+                x: icon_col.x,
+                y: icon_col.y,
+                width: icon_col.width,
+                height: 1,
+            },
         );
     }
 
@@ -172,46 +183,68 @@ pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
 
         frame.render_widget(Block::new().style(Style::new().bg(row_bg)), card_rect);
 
+        let has_gfx_thumb = p
+            .cover_url
+            .as_deref()
+            .and_then(|u| app.sidebar_cover(u))
+            .is_some()
+            || (p.is_liked_collection
+                && app.header_icons().and_then(|i| i.liked_thumb.as_ref()).is_some())
+            || (!p.is_liked_collection
+                && app.header_icons().and_then(|i| i.playlist_thumb.as_ref()).is_some());
+
+        let thumb_w = if has_gfx_thumb { SIDEBAR_ICON_COLS } else { 2 };
         let [_pad_l, thumb_col, _gap, text_col, status_col] =
             card_rect.layout(&Layout::horizontal([
                 Constraint::Length(1),
-                Constraint::Length(SIDEBAR_ICON_COLS),
+                Constraint::Length(thumb_w),
                 Constraint::Length(1),
                 Constraint::Fill(1),
                 Constraint::Length(2),
             ]));
 
-        // 4x2 cover: real Spotify image -> vector Liked Songs / Playlist cover -> fallback tile
+        // Cover: real Spotify image -> vector Liked Songs / Playlist cover -> clean Unicode emblem
         if let Some(proto) = p.cover_url.as_deref().and_then(|u| app.sidebar_cover(u)) {
             frame.render_widget(Image::new(proto), thumb_col);
         } else if p.is_liked_collection {
             if let Some(proto) = app.header_icons().and_then(|i| i.liked_thumb.as_ref()) {
                 frame.render_widget(Image::new(proto), thumb_col);
             } else {
-                let tile = vec![
-                    Line::from(Span::styled(
-                        " ♥  ",
+                frame.render_widget(
+                    Paragraph::new(Span::styled(
+                        "♥",
                         Style::new()
-                            .bg(Color::Rgb(92, 64, 214))
-                            .fg(TEXT_PRIMARY)
+                            .fg(Color::Rgb(160, 132, 255))
+                            .bg(row_bg)
                             .bold(),
-                    )),
-                    Line::from(Span::styled("    ", Style::new().bg(Color::Rgb(66, 98, 196)))),
-                ];
-                frame.render_widget(Paragraph::new(tile), thumb_col);
+                    ))
+                    .alignment(Alignment::Center)
+                    .style(Style::new().bg(row_bg)),
+                    Rect {
+                        height: 1,
+                        ..thumb_col
+                    },
+                );
             }
         } else if let Some(proto) = app.header_icons().and_then(|i| i.playlist_thumb.as_ref()) {
             frame.render_widget(Image::new(proto), thumb_col);
         } else {
-            let tile_bg = Color::Rgb(36, 36, 36);
-            let tile = vec![
-                Line::from(Span::styled(
-                    format!(" {}  ", p.icon),
-                    Style::new().bg(tile_bg).fg(p.accent).bold(),
-                )),
-                Line::from(Span::styled("    ", Style::new().bg(tile_bg))),
-            ];
-            frame.render_widget(Paragraph::new(tile), thumb_col);
+            let (glyph, fg) = if is_playing_here {
+                ("▸", SPOTIFY_GREEN)
+            } else if is_active {
+                ("♫", SPOTIFY_GREEN)
+            } else {
+                ("♫", TEXT_MUTED)
+            };
+            frame.render_widget(
+                Paragraph::new(Span::styled(glyph, Style::new().fg(fg).bg(row_bg).bold()))
+                    .alignment(Alignment::Center)
+                    .style(Style::new().bg(row_bg)),
+                Rect {
+                    height: 1,
+                    ..thumb_col
+                },
+            );
         }
 
         let max_chars = text_col.width as usize;

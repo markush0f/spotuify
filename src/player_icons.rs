@@ -6,7 +6,7 @@
 
 use image::{DynamicImage, Rgba, RgbaImage};
 use ratatui::layout::Size;
-use ratatui_image::picker::Picker;
+use ratatui_image::picker::{Picker, ProtocolType};
 use ratatui_image::protocol::Protocol;
 use ratatui_image::{FilterType, Resize};
 
@@ -49,6 +49,21 @@ pub struct HeaderIcons {
 }
 
 pub fn render_header_icons(picker: &Picker) -> HeaderIcons {
+    if picker.protocol_type() == ProtocolType::Halfblocks {
+        return HeaderIcons {
+            logo: None,
+            nav_arrows: None,
+            home_active: None,
+            home_inactive: None,
+            search_idle: None,
+            search_active: None,
+            profile: None,
+            library_idle: None,
+            library_focused: None,
+            liked_thumb: None,
+            playlist_thumb: None,
+        };
+    }
     HeaderIcons {
         logo: render_logo_protocol(picker),
         nav_arrows: render_nav_arrows_protocol(picker),
@@ -65,6 +80,9 @@ pub fn render_header_icons(picker: &Picker) -> HeaderIcons {
 }
 
 fn encode_icon(picker: &Picker, img: RgbaImage, cols: u16, rows: u16) -> Option<Protocol> {
+    if picker.protocol_type() == ProtocolType::Halfblocks {
+        return None;
+    }
     picker
         .new_protocol(
             DynamicImage::ImageRgba8(img),
@@ -282,6 +300,9 @@ pub fn render_transport_protocol(
     shuffle: bool,
     repeat: bool,
 ) -> Option<Protocol> {
+    if picker.protocol_type() == ProtocolType::Halfblocks {
+        return None;
+    }
     let mut img = RgbaImage::from_pixel(
         CANVAS_W,
         CANVAS_H,

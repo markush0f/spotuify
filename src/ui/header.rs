@@ -116,6 +116,22 @@ pub(super) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
             frame.render_widget(Image::new(proto), r);
             nav_rect = Some(r);
         }
+    } else if left_x + 6 <= left_end {
+        let r = Rect {
+            x: left_x,
+            y: left.y + 1,
+            width: 6,
+            height: 1,
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(" ‹ ", Style::new().bg(BG_SEARCH).fg(TEXT_SECONDARY).bold()),
+                Span::styled(" › ", Style::new().bg(BG_SEARCH).fg(TEXT_SECONDARY).bold()),
+            ]))
+            .style(Style::new().bg(BG_CANVAS)),
+            r,
+        );
+        nav_rect = Some(r);
     }
     if let Some(r) = nav_rect {
         let half = r.width / 2;
@@ -155,17 +171,21 @@ pub(super) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
             );
         } else {
             let home_fg = if searching { TEXT_SECONDARY } else { SPOTIFY_GREEN };
-            frame.render_widget(
-                Paragraph::new(Span::styled("  ⌂  ", Style::new().bg(BG_SEARCH).fg(home_fg).bold()))
-                    .alignment(Alignment::Center)
-                    .style(Style::new().bg(BG_CANVAS)),
-                Rect {
-                    x: home_col.x,
-                    y: home_col.y + 1,
-                    width: home_col.width,
-                    height: 1,
-                },
-            );
+            let home_border = if searching { BORDER_SEARCH } else { SPOTIFY_GREEN };
+            let home_block = Block::bordered()
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(home_border).bg(BG_SEARCH))
+                .style(Style::new().bg(BG_SEARCH));
+            let home_inner = home_block.inner(home_col);
+            frame.render_widget(home_block, home_col);
+            if home_inner.height >= 1 {
+                frame.render_widget(
+                    Paragraph::new(Span::styled("⌂", Style::new().fg(home_fg).bold()))
+                        .alignment(Alignment::Center)
+                        .style(Style::new().bg(BG_SEARCH)),
+                    home_inner,
+                );
+            }
         }
         search_col
     } else {

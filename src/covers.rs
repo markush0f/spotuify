@@ -6,8 +6,10 @@
 use std::fs;
 use std::path::PathBuf;
 
+use image::DynamicImage;
 use ratatui::layout::Size;
-use ratatui_image::picker::Picker;
+use ratatui::style::Color;
+use ratatui_image::picker::{Picker, ProtocolType};
 use ratatui_image::protocol::Protocol;
 use ratatui_image::{FilterType, Resize};
 use reqwest::Client;
@@ -66,7 +68,14 @@ fn embedded_demo_cover(url: &str) -> Option<&'static [u8]> {
     }
 }
 
+pub fn supports_native_graphics(picker: &Picker) -> bool {
+    picker.protocol_type() != ProtocolType::Halfblocks
+}
+
 pub fn encode_embedded_demo(picker: &Picker, url: &str, slot: CoverSlot) -> Option<Protocol> {
+    if !supports_native_graphics(picker) {
+        return None;
+    }
     let bytes = embedded_demo_cover(url)?;
     let dyn_img = image::load_from_memory(bytes).ok()?;
     picker
@@ -78,6 +87,130 @@ pub fn encode_embedded_demo(picker: &Picker, url: &str, slot: CoverSlot) -> Opti
         .ok()
 }
 
+pub fn blend_rgb(base: (u8, u8, u8), accent: Color, t: f32) -> Color {
+    let (ar, ag, ab) = match accent {
+        Color::Rgb(r, g, b) => (r, g, b),
+        _ => (29, 185, 84),
+    };
+    let t = t.clamp(0.0, 1.0);
+    let mix = |a: u8, b: u8| -> u8 {
+        (a as f32 * (1.0 - t) + b as f32 * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    Color::Rgb(mix(base.0, ar), mix(base.1, ag), mix(base.2, ab))
+}
+
+pub fn extract_accent_color(img: &DynamicImage) -> Option<Color> {
+    let thumb = img.thumbnail(16, 16).to_rgb8();
+    let mut sum_r = 0.0f32;
+    let mut sum_g = 0.0f32;
+    let mut sum_b = 0.0f32;
+    let mut sum_w = 0.0f32;
+
+    let mut avg_r = 0.0f32;
+    let mut avg_g = 0.0f32;
+    let mut avg_b = 0.0f32;
+    let mut count = 0.0f32;
+
+    for p in thumb.pixels() {
+        let (r, g, b) = (p[0] as f32, p[1] as f32, p[2] as f32);
+        avg_r += r;
+        avg_g += g;
+        avg_b += b;
+        count += 1.0;
+
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        if max < 40.0 || min > 225.0 {
+            continue;
+        }
+        let chroma = max - min;
+        if chroma < 18.0 {
+            continue;
+        }
+        let luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        let luma_weight = 1.0 - ((luma - 135.0).abs() / 160.0).min(0.75);
+        let w = (chroma / 255.0).powf(1.6) * luma_weight;
+        sum_r += r * w;
+        sum_g += g * w;
+        sum_b += b * w;
+        sum_w += w;
+    }
+
+    if count == 0.0 {
+        return None;
+    }
+
+    let (mut r, mut g, mut b) = if sum_w > 0.01 {
+        (sum_r / sum_w, sum_g / sum_w, sum_b / sum_w)
+    } else {
+        (avg_r / count, avg_g / count, avg_b / count)
+    };
+
+    // Keep accent readable on dark terminal backgrounds
+    let peak = r.max(g).max(b);
+    if peak > 1.0 && peak < 120.0 {
+        let scale = 120.0 / peak;
+        r = (r * scale).min(255.0);
+        g = (g * scale).min(255.0);
+        b = (b * scale).min(255.0);
+    }
+
+    Some(Color::Rgb(r.round() as u8, g.round() as u8, b.round() as u8))
+}
+
+pub fn extract_embedded_demo_color(url: &str) -> Option<Color> {
+    let bytes = embedded_demo_cover(url)?;
+    let dyn_img = image::load_from_memory(bytes).ok()?;
+    extract_accent_color(&dyn_img)
+}
+
+async fn load_cover_bytes(
+    client: &Client,
+    url: &str,
+    lang: Language,
+) -> Result<Vec<u8>, String> {
+    if let Some(embedded) = embedded_demo_cover(url) {
+        return Ok(embedded.to_vec());
+    }
+    let cache_path = url_cache_path(url);
+    if let Ok(cached) = fs::read(&cache_path) {
+        return Ok(cached);
+    }
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| lang.tf("errors.cover_download", &[("err", &e.to_string())]))?;
+    if !resp.status().is_success() {
+        return Err(lang.tf("errors.cover_http", &[("status", &resp.status().to_string())]));
+    }
+    let data = resp
+        .bytes()
+        .await
+        .map_err(|e| lang.tf("errors.cover_read", &[("err", &e.to_string())]))?
+        .to_vec();
+    let _ = fs::create_dir_all(covers_cache_dir());
+    let _ = fs::write(&cache_path, &data);
+    Ok(data)
+}
+
+pub async fn fetch_accent_color(
+    client: Client,
+    url: String,
+    lang: Language,
+) -> Result<Color, String> {
+    let bytes = load_cover_bytes(&client, &url, lang).await?;
+    tokio::task::spawn_blocking(move || {
+        let dyn_img = image::load_from_memory(&bytes)
+            .map_err(|e| lang.tf("errors.cover_decode", &[("err", &e.to_string())]))?;
+        extract_accent_color(&dyn_img).ok_or_else(|| "empty cover image".to_string())
+    })
+    .await
+    .map_err(|e| lang.tf("errors.cover_cancelled", &[("err", &e.to_string())]))?
+}
+
 pub async fn fetch_and_encode(
     client: Client,
     picker: Picker,
@@ -85,31 +218,7 @@ pub async fn fetch_and_encode(
     slot: CoverSlot,
     lang: Language,
 ) -> Result<Protocol, String> {
-    let bytes = if let Some(embedded) = embedded_demo_cover(&url) {
-        embedded.to_vec()
-    } else {
-        let cache_path = url_cache_path(&url);
-        if let Ok(cached) = fs::read(&cache_path) {
-            cached
-        } else {
-            let resp = client
-                .get(&url)
-                .send()
-                .await
-                .map_err(|e| lang.tf("errors.cover_download", &[("err", &e.to_string())]))?;
-            if !resp.status().is_success() {
-                return Err(lang.tf("errors.cover_http", &[("status", &resp.status().to_string())]));
-            }
-            let data = resp
-                .bytes()
-                .await
-                .map_err(|e| lang.tf("errors.cover_read", &[("err", &e.to_string())]))?
-                .to_vec();
-            let _ = fs::create_dir_all(covers_cache_dir());
-            let _ = fs::write(&cache_path, &data);
-            data
-        }
-    };
+    let bytes = load_cover_bytes(&client, &url, lang).await?;
 
     let size = slot.target_size();
     tokio::task::spawn_blocking(move || {
@@ -134,5 +243,26 @@ mod tests {
         let c = url_cache_path("https://i.scdn.co/image/xyz");
         assert_eq!(a, b);
         assert_ne!(a, c);
+    }
+
+    #[test]
+    fn skips_raster_covers_on_halfblocks_terminals() {
+        let picker = Picker::halfblocks();
+        assert!(!supports_native_graphics(&picker));
+        assert!(encode_embedded_demo(&picker, "demo://cover_0", CoverSlot::Banner).is_none());
+    }
+
+    #[test]
+    fn extracts_dominant_color_and_blends() {
+        let img = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            8,
+            8,
+            image::Rgb([220, 40, 80]),
+        ));
+        assert_eq!(extract_accent_color(&img), Some(Color::Rgb(220, 40, 80)));
+        assert_eq!(
+            blend_rgb((0, 0, 0), Color::Rgb(200, 100, 50), 0.5),
+            Color::Rgb(100, 50, 25)
+        );
     }
 }

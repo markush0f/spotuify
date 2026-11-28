@@ -57,6 +57,7 @@ enum BackendEvent {
     ArtistDetailsLoaded { tracks: Vec<Track>, albums: Vec<AlbumItem> },
     SearchError(String),
     CoverLoaded { slot: CoverSlot, url: String, protocol: Protocol },
+    CoverColor { url: String, color: ratatui::style::Color },
     Status(String),
 }
 
@@ -156,26 +157,45 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         url,
                         protocol,
                     } => app.apply_cover(slot, url, protocol),
+                    BackendEvent::CoverColor { url, color } => app.apply_cover_color(url, color),
                     BackendEvent::Status(msg) => app.set_status(msg),
                 }
             }
 
-            // Spawn background cover fetches for currently visible playlist / playing track
-            for (slot, url) in app.take_cover_requests() {
-                let http = cover_http.clone();
-                let picker = picker.clone();
-                let tx = backend_tx.clone();
-                tokio::spawn(async move {
-                    if let Ok(protocol) =
-                        covers::fetch_and_encode(http, picker, url.clone(), slot, lang).await
-                    {
-                        let _ = tx.send(BackendEvent::CoverLoaded {
-                            slot,
-                            url,
-                            protocol,
-                        });
+            // Spawn background cover fetches (HD images on native graphics, dominant accent color on Halfblocks)
+            let cover_requests = app.take_cover_requests();
+            if covers::supports_native_graphics(&picker) {
+                for (slot, url) in cover_requests {
+                    let http = cover_http.clone();
+                    let picker = picker.clone();
+                    let tx = backend_tx.clone();
+                    tokio::spawn(async move {
+                        if let Ok(protocol) =
+                            covers::fetch_and_encode(http, picker, url.clone(), slot, lang).await
+                        {
+                            let _ = tx.send(BackendEvent::CoverLoaded {
+                                slot,
+                                url,
+                                protocol,
+                            });
+                        }
+                    });
+                }
+            } else {
+                for (slot, url) in cover_requests {
+                    if slot == CoverSlot::SidebarThumb {
+                        continue;
                     }
-                });
+                    let http = cover_http.clone();
+                    let tx = backend_tx.clone();
+                    tokio::spawn(async move {
+                        if let Ok(color) =
+                            covers::fetch_accent_color(http, url.clone(), lang).await
+                        {
+                            let _ = tx.send(BackendEvent::CoverColor { url, color });
+                        }
+                    });
+                }
             }
 
             // Drain librespot player events
@@ -437,10 +457,14 @@ fn run_tui(
 
         loop {
             app.take_actions();
-            // Load embedded copyright-free demo covers synchronously for instant offline rendering
+            // Load embedded copyright-free demo covers (or dominant colors on Halfblocks)
             for (slot, url) in app.take_cover_requests() {
                 if let Some(protocol) = covers::encode_embedded_demo(&picker, &url, slot) {
                     app.apply_cover(slot, url, protocol);
+                } else if slot != CoverSlot::SidebarThumb {
+                    if let Some(color) = covers::extract_embedded_demo_color(&url) {
+                        app.apply_cover_color(url, color);
+                    }
                 }
             }
             // Ensure crisp vector transport icons are cached for current playback state

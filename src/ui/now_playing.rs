@@ -5,10 +5,11 @@ use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Padding, Paragraph};
+use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 use ratatui_image::Image;
 
 use crate::app::{App, SPOTIFY_GREEN, format_mm_ss};
+use crate::covers::blend_rgb;
 
 use super::{BG_PANEL, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, panel_block, truncate_ellipsis};
 
@@ -21,17 +22,19 @@ pub(super) fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &mut Ap
         return;
     }
 
+    let has_cover = app.active_now_playing_cover().is_some();
+    let art_target_h = if has_cover { 14 } else { 7 };
     let [art_area, info_area, queue_area] = inner.layout(&Layout::vertical([
-        Constraint::Length(14.min(inner.height.saturating_sub(6))),
+        Constraint::Length(art_target_h.min(inner.height.saturating_sub(6))),
         Constraint::Length(4),
         Constraint::Fill(1),
     ]));
 
-    // Large high-res cover image (kept crisp and centered)
+    // Large high-res cover image (or sleek minimalist visualizer card on text-only terminals)
     let img_w = art_area.width.min(28);
     let x_pad = art_area.width.saturating_sub(img_w) / 2;
     let cover_y = art_area.y;
-    let cover_h = art_area.height.min(14);
+    let cover_h = art_area.height.min(art_target_h);
     if let Some(proto) = app.active_now_playing_cover() {
         let img_rect = Rect {
             x: art_area.x + x_pad,
@@ -41,54 +44,80 @@ pub(super) fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &mut Ap
         };
         frame.render_widget(Image::new(proto), img_rect);
     } else {
-        let status_icon = if app.is_playing { "♫  ▶" } else { "♫  ⏸" };
-        let album_label = app
-            .playing_track()
-            .map(|t| {
-                let up: String = t.album.to_uppercase().chars().take(10).collect();
-                format!("{up:^10}")
-            })
-            .unwrap_or_else(|| " SPOTUIFY ".to_string());
+        let card_rect = Rect {
+            x: art_area.x + x_pad,
+            y: cover_y,
+            width: img_w,
+            height: cover_h,
+        };
+        let accent = app.active_now_playing_accent().unwrap_or(SPOTIFY_GREEN);
+        let card_bg = blend_rgb((18, 18, 18), accent, if app.is_playing { 0.14 } else { 0.08 });
+        let border_fg = blend_rgb((38, 38, 38), accent, if app.is_playing { 0.65 } else { 0.35 });
+        let card = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(Style::new().fg(border_fg).bg(card_bg))
+            .style(Style::new().bg(card_bg));
+        let card_inner = card.inner(card_rect);
+        frame.render_widget(card, card_rect);
 
-        let art = vec![
-            Line::from(Span::styled("  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  ", Style::new().fg(SPOTIFY_GREEN))),
-            Line::from(Span::styled(
-                "  █▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓█  ",
-                Style::new().fg(Color::Rgb(28, 130, 65)),
-            )),
-            Line::from(Span::styled(
-                "  █▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓█  ",
-                Style::new().fg(Color::Rgb(24, 96, 52)),
-            )),
-            Line::from(Span::styled(
-                format!("  █▓▒ {album_label} ▒▓█  "),
-                Style::new().fg(TEXT_PRIMARY).bold(),
-            )),
-            Line::from(Span::styled(
-                format!("  █▓▒    {status_icon}    ▒▓█  "),
-                Style::new().fg(SPOTIFY_GREEN).bold(),
-            )),
-            Line::from(Span::styled(
-                "  █▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓█  ",
-                Style::new().fg(Color::Rgb(24, 96, 52)),
-            )),
-            Line::from(Span::styled(
-                "  █▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓█  ",
-                Style::new().fg(Color::Rgb(28, 130, 65)),
-            )),
-            Line::from(Span::styled("  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ", Style::new().fg(SPOTIFY_GREEN))),
-        ];
-        frame.render_widget(
-            Paragraph::new(art)
-                .alignment(Alignment::Center)
-                .style(Style::new().bg(BG_PANEL)),
-            Rect {
-                x: art_area.x,
-                y: cover_y,
-                width: art_area.width,
-                height: cover_h,
-            },
-        );
+        if card_inner.width >= 6 && card_inner.height >= 3 {
+            let (badge_dot, badge_label, badge_fg) = if app.is_playing {
+                ("● ", "PLAYING", accent)
+            } else if app.playing_track().is_some() {
+                ("○ ", "PAUSED", TEXT_SECONDARY)
+            } else {
+                ("○ ", "SPOTUIFY", TEXT_MUTED)
+            };
+
+            const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+            let bar_count = ((card_inner.width.saturating_sub(4)) / 2).clamp(5, 11) as usize;
+            let mut wave_spans: Vec<Span> = Vec::with_capacity(bar_count * 2);
+            let t = app.elapsed_secs * 5.0;
+            let peak_fg = blend_rgb((255, 255, 255), accent, 0.55);
+            let idle_bar_fg = blend_rgb((40, 40, 40), accent, 0.28);
+            for i in 0..bar_count {
+                if i > 0 {
+                    wave_spans.push(Span::raw(" "));
+                }
+                if app.is_playing {
+                    let phase = (i as f64) * 0.85 + t;
+                    let v = (phase.sin() * 0.5 + 0.5) * 0.65
+                        + ((phase * 1.7 + 1.1).cos() * 0.5 + 0.5) * 0.35;
+                    let idx = ((v * 7.0).round() as usize).min(7);
+                    let fg = if idx >= 5 { peak_fg } else { accent };
+                    wave_spans.push(Span::styled(BARS[idx].to_string(), Style::new().fg(fg)));
+                } else {
+                    wave_spans.push(Span::styled("▁", Style::new().fg(idle_bar_fg)));
+                }
+            }
+
+            let album_label = app
+                .playing_track()
+                .map(|tr| truncate_ellipsis(&tr.album, card_inner.width.saturating_sub(2) as usize))
+                .unwrap_or_default();
+
+            let mut lines = vec![
+                Line::from(vec![
+                    Span::styled(badge_dot, Style::new().fg(badge_fg).bold()),
+                    Span::styled(badge_label, Style::new().fg(badge_fg).bold()),
+                ]),
+                Line::default(),
+                Line::from(wave_spans),
+            ];
+            if card_inner.height >= 5 && !album_label.is_empty() {
+                lines.push(Line::default());
+                lines.push(Line::from(Span::styled(
+                    album_label,
+                    Style::new().fg(TEXT_MUTED),
+                )));
+            }
+            frame.render_widget(
+                Paragraph::new(lines)
+                    .alignment(Alignment::Center)
+                    .style(Style::new().bg(card_bg)),
+                card_inner,
+            );
+        }
     }
 
     // Track metadata aligned cleanly with cover edges + right-aligned clickable ♥

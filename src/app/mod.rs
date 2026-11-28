@@ -194,6 +194,7 @@ pub struct App {
     now_playing_covers: HashMap<String, Protocol>,
     sidebar_covers: HashMap<String, Protocol>,
     player_covers: HashMap<String, Protocol>,
+    cover_colors: HashMap<String, Color>,
     transport_icons: HashMap<(bool, bool, bool), Protocol>,
     header_icons: Option<HeaderIcons>,
     requested_covers: HashSet<(CoverSlot, String)>,
@@ -254,6 +255,7 @@ impl App {
             now_playing_covers: HashMap::new(),
             sidebar_covers: HashMap::new(),
             player_covers: HashMap::new(),
+            cover_colors: HashMap::new(),
             transport_icons: HashMap::new(),
             header_icons: None,
             requested_covers: HashSet::new(),
@@ -426,6 +428,25 @@ impl App {
                     .get(self.selected_track_row)
                     .and_then(|t| t.cover_url.clone())
             })
+    }
+
+    pub fn apply_cover_color(&mut self, url: String, color: Color) {
+        self.cover_colors.insert(url, color);
+    }
+
+    pub fn active_banner_accent(&self) -> Option<Color> {
+        let url = self.desired_banner_cover_url()?;
+        self.cover_colors.get(&url).copied()
+    }
+
+    pub fn active_now_playing_accent(&self) -> Option<Color> {
+        let url = self.desired_now_playing_cover_url()?;
+        self.cover_colors.get(&url).copied()
+    }
+
+    pub fn active_player_accent(&self) -> Option<Color> {
+        let url = self.playing_track()?.cover_url.as_deref()?;
+        self.cover_colors.get(url).copied()
     }
 
     pub fn active_banner_cover(&self) -> Option<&Protocol> {

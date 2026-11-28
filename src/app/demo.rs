@@ -62,6 +62,7 @@ impl App {
             now_playing_covers: HashMap::new(),
             sidebar_covers: HashMap::new(),
             player_covers: HashMap::new(),
+            cover_colors: HashMap::new(),
             transport_icons: HashMap::new(),
             header_icons: None,
             requested_covers: HashSet::new(),
