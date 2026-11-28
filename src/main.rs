@@ -620,6 +620,15 @@ mod tests {
         let short = render_to_string(&mut app, 100, 14);
         assert!(short.contains("As It Was"), "{short}");
         assert!(full.contains("After Hours"));
+        assert!(app.tracks.len() >= 80, "demo catalog {}", app.tracks.len());
+        assert!(
+            app.playlists.len() >= 20,
+            "demo playlists {}",
+            app.playlists.len()
+        );
+        assert!(app.playlists[1].track_ids.len() >= 24);
+        assert_eq!(app.playlists[1].track_ids[0], 0);
+        assert_eq!(app.playlists[2].track_ids[1], 7);
     }
 
     #[test]
