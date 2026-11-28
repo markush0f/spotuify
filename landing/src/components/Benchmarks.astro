@@ -72,25 +72,26 @@ const featureComparison = [
 ];
 ---
 
-<section id="benchmarks" class="border-t border-border-subtle bg-canvas py-24 sm:py-28">
+<section
+  id="benchmarks"
+  class="border-t border-border-subtle bg-canvas py-24 sm:py-28"
+>
   <div class="page-shell">
     <div class="grid grid-cols-1 items-end gap-6 lg:grid-cols-12">
       <div class="lg:col-span-7">
-        <div class="inline-flex items-center gap-2 rounded border border-border-subtle bg-panel px-2.5 py-1 text-xs text-text-muted">
-          <span class="text-spotify">$</span>
-          <span>hyperfine --warmup 3 spotuify</span>
-          <span class="text-border-strong">│</span>
-          <span class="text-spotify">benchmarks</span>
-        </div>
         <h2 class="mt-4 text-balance text-3xl font-bold tracking-[-0.025em] text-text-primary sm:text-4xl lg:text-[2.5rem] lg:leading-[1.12]">
-          Built for raw efficiency.<br />
-          <span class="text-spotify">Spotuify vs. Official Desktop Client.</span>
+          Built for raw efficiency.
+          <br />
+          <span class="text-spotify">
+            Spotuify vs. Official Desktop Client.
+          </span>
         </h2>
       </div>
       <div class="lg:col-span-5">
         <p class="max-w-[52ch] text-base leading-relaxed text-text-secondary">
-          Spotuify replaces hundreds of megabytes of browser runtime with an ultra-lean,
-          native Rust binary designed to run continuously without throttling your system.
+          Spotuify replaces hundreds of megabytes of browser runtime with an
+          ultra-lean, native Rust binary designed to run continuously without
+          throttling your system.
         </p>
       </div>
     </div>
@@ -98,7 +99,10 @@ const featureComparison = [
     <!-- 4 Key Benchmark Metric Cards -->
     <div class="mt-14 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
       {benchmarks.map((b) => {
-        const spotuifyPercent = Math.max(5, Math.round((b.spotuifyNum / b.officialNum) * 100));
+        const spotuifyPercent = Math.max(
+          5,
+          Math.round((b.spotuifyNum / b.officialNum) * 100),
+        );
         return (
           <article class="flex flex-col justify-between rounded-lg border border-border-subtle bg-panel p-6 sm:p-7">
             <div>
@@ -179,10 +183,21 @@ const featureComparison = [
         <table class="w-full text-left text-sm">
           <thead>
             <tr class="border-b border-border-subtle bg-panel/40 text-xs uppercase tracking-wider text-text-muted">
-              <th scope="col" class="px-6 py-3.5 font-semibold">Aspect</th>
-              <th scope="col" class="px-6 py-3.5 font-semibold text-spotify">Spotuify (TUI)</th>
-              <th scope="col" class="px-6 py-3.5 font-semibold text-text-secondary">Official Client (Desktop)</th>
-              <th scope="col" class="px-6 py-3.5 text-right font-semibold">Advantage</th>
+              <th scope="col" class="px-6 py-3.5 font-semibold">
+                Aspect
+              </th>
+              <th scope="col" class="px-6 py-3.5 font-semibold text-spotify">
+                Spotuify (TUI)
+              </th>
+              <th
+                scope="col"
+                class="px-6 py-3.5 font-semibold text-text-secondary"
+              >
+                Official Client (Desktop)
+              </th>
+              <th scope="col" class="px-6 py-3.5 text-right font-semibold">
+                Advantage
+              </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-border-subtle">
@@ -211,9 +226,15 @@ const featureComparison = [
       <!-- Benchmark Methodology Footer -->
       <div class="border-t border-border-subtle bg-panel/70 px-6 py-3 text-xs text-text-muted flex flex-wrap items-center justify-between gap-3">
         <span>
-          Memory measured with <code class="rounded bg-canvas px-1.5 py-0.5 text-text-secondary">ps_mem</code>;
-          startup measured with <code class="rounded bg-canvas px-1.5 py-0.5 text-text-secondary">hyperfine</code>;
-          CPU sampled across 10-minute playback sessions.
+          Memory measured with{" "}
+          <code class="rounded bg-canvas px-1.5 py-0.5 text-text-secondary">
+            ps_mem
+          </code>
+          ; startup measured with{" "}
+          <code class="rounded bg-canvas px-1.5 py-0.5 text-text-secondary">
+            hyperfine
+          </code>
+          ; CPU sampled across 10-minute playback sessions.
         </span>
         <a href="#install" class="font-medium text-spotify hover:underline">
           Test it yourself →

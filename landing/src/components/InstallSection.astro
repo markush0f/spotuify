@@ -327,7 +327,7 @@ const pipewireConf = `context.properties = {
     });
 
   document.querySelectorAll<HTMLElement>("[data-h-scroll]").forEach((scroller) => {
-    const rail = scroller.nextElementSibling;
+    const rail = scroller.nextElementSibling as HTMLElement | null;
     const thumb = rail?.querySelector("span");
     if (!rail || !thumb || !rail.classList.contains("h-rail")) return;
 

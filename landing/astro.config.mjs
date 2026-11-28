@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   site: 'https://markush0f.github.io',
+  base: '/spotuify',
   vite: {
     plugins: [tailwindcss()],
     server: {

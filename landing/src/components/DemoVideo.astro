@@ -13,10 +13,10 @@
     muted
     playsinline
     preload="metadata"
-    poster="/demo-poster.jpg"
+    poster={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/demo-poster.jpg`}
     aria-label="Recorded walkthrough of Spotuify running in demo mode"
   >
-    <source src="/demo.webm" type="video/webm" />
-    <source src="/demo.mp4" type="video/mp4" />
+    <source src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/demo.webm`} type="video/webm" />
+    <source src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/demo.mp4`} type="video/mp4" />
   </video>
 </div>
