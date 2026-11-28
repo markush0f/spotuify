@@ -1,17 +1,17 @@
 //! Left Library panel ("Tu biblioteca") with vector icon, playlist cards,
 //! cover thumbnails, active playback badges, and thin overflow scrollbar.
 
-use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Padding, Paragraph};
+use ratatui::Frame;
 use ratatui_image::Image;
 
 use crate::app::{App, Focus, SPOTIFY_GREEN};
 use crate::player_icons::{SIDEBAR_ICON_COLS, SIDEBAR_ICON_ROWS};
 
-use super::{BG_PANEL, TEXT_MUTED, TEXT_PRIMARY, panel_block, truncate_ellipsis};
+use super::{draw_scrollbar, panel_block, truncate_ellipsis, BG_PANEL, TEXT_MUTED, TEXT_PRIMARY};
 
 pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
     app.hit_map.sidebar_area = Some(area);
@@ -66,7 +66,11 @@ pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
             Paragraph::new(Span::styled(
                 "▤",
                 Style::new()
-                    .fg(if lib_focused { SPOTIFY_GREEN } else { TEXT_PRIMARY })
+                    .fg(if lib_focused {
+                        SPOTIFY_GREEN
+                    } else {
+                        TEXT_PRIMARY
+                    })
                     .bold(),
             ))
             .alignment(Alignment::Center)
@@ -107,7 +111,10 @@ pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
     // --- Subtle filter pill row ---
     let chips = Line::from(Span::styled(
         app.t("sidebar.playlists_chip"),
-        Style::new().bg(Color::Rgb(42, 42, 42)).fg(TEXT_PRIMARY).bold(),
+        Style::new()
+            .bg(Color::Rgb(42, 42, 42))
+            .fg(TEXT_PRIMARY)
+            .bold(),
     ));
     frame.render_widget(
         Paragraph::new(chips).style(Style::new().bg(BG_PANEL)),
@@ -189,9 +196,15 @@ pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
             .and_then(|u| app.sidebar_cover(u))
             .is_some()
             || (p.is_liked_collection
-                && app.header_icons().and_then(|i| i.liked_thumb.as_ref()).is_some())
+                && app
+                    .header_icons()
+                    .and_then(|i| i.liked_thumb.as_ref())
+                    .is_some())
             || (!p.is_liked_collection
-                && app.header_icons().and_then(|i| i.playlist_thumb.as_ref()).is_some());
+                && app
+                    .header_icons()
+                    .and_then(|i| i.playlist_thumb.as_ref())
+                    .is_some());
 
         let thumb_w = if has_gfx_thumb { SIDEBAR_ICON_COLS } else { 2 };
         let [_pad_l, thumb_col, _gap, text_col, status_col] =
@@ -213,10 +226,7 @@ pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
                 frame.render_widget(
                     Paragraph::new(Span::styled(
                         "♥",
-                        Style::new()
-                            .fg(Color::Rgb(160, 132, 255))
-                            .bg(row_bg)
-                            .bold(),
+                        Style::new().fg(Color::Rgb(160, 132, 255)).bg(row_bg).bold(),
                     ))
                     .alignment(Alignment::Center)
                     .style(Style::new().bg(row_bg)),
@@ -283,24 +293,7 @@ pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
         );
     }
 
-    // Subtle thin scrollbar track on the far right when overflowing
     if let Some(sc) = scroll_col {
-        let h = sc.height as usize;
-        if h > 0 && total > 0 {
-            let thumb_h = ((visible_slots * h) / total).clamp(1, h);
-            let max_off = total.saturating_sub(visible_slots).max(1);
-            let thumb_top = (scroll_offset * (h.saturating_sub(thumb_h))) / max_off;
-            let lines: Vec<Line> = (0..h)
-                .map(|y| {
-                    if y >= thumb_top && y < thumb_top + thumb_h {
-                        Line::from(Span::styled("┃", Style::new().fg(Color::Rgb(82, 82, 82))))
-                    } else {
-                        Line::from(Span::styled("│", Style::new().fg(Color::Rgb(28, 28, 28))))
-                    }
-                })
-                .collect();
-            frame.render_widget(Paragraph::new(lines).style(Style::new().bg(BG_PANEL)), sc);
-        }
+        draw_scrollbar(frame, sc, scroll_offset, visible_slots, total);
     }
 }
-

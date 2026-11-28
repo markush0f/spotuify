@@ -134,6 +134,39 @@ pub(super) fn panel_block<'a>(title: impl Into<Line<'a>>, focused: bool) -> Bloc
         .title(title)
 }
 
+pub(super) fn draw_scrollbar(
+    frame: &mut Frame,
+    area: Rect,
+    offset: usize,
+    viewport: usize,
+    total: usize,
+) {
+    if area.width == 0 || area.height == 0 || total <= viewport {
+        return;
+    }
+    let h = area.height as usize;
+    let thumb_h = ((viewport * h) / total).clamp(1, h);
+    let max_off = total.saturating_sub(viewport).max(1);
+    let thumb_top = (offset.min(max_off) * h.saturating_sub(thumb_h)) / max_off;
+    let track = Style::new().fg(Color::Rgb(48, 48, 48)).bg(BG_PANEL);
+    let body = Style::new().fg(SPOTIFY_GREEN).bg(BG_PANEL);
+    let cap = Style::new().fg(Color::Rgb(30, 215, 96)).bg(BG_PANEL);
+    let lines: Vec<Line> = (0..h)
+        .map(|y| {
+            let in_thumb = y >= thumb_top && y < thumb_top + thumb_h;
+            let (glyph, style) = if !in_thumb {
+                ("┊", track)
+            } else if thumb_h >= 3 && (y == thumb_top || y + 1 == thumb_top + thumb_h) {
+                ("●", cap)
+            } else {
+                ("┃", body)
+            };
+            Line::from(Span::styled(glyph, style))
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(lines), area);
+}
+
 pub(super) fn truncate_ellipsis(s: &str, max_chars: usize) -> String {
     if max_chars == 0 {
         return String::new();

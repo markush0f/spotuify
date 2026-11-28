@@ -8,7 +8,24 @@ use ratatui::Frame;
 
 use crate::app::{format_mm_ss, App, Focus, SPOTIFY_GREEN};
 
-use super::{BG_ELEVATED, BG_PANEL, BG_SELECTED, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY};
+use super::{
+    draw_scrollbar, BG_ELEVATED, BG_PANEL, BG_SELECTED, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+};
+
+fn split_scroll(area: Rect, total: usize) -> (Rect, Option<Rect>) {
+    let fit = list_block(area.width)
+        .inner(area)
+        .height
+        .saturating_sub(2) as usize;
+    if total <= fit || area.width <= 6 {
+        return (area, None);
+    }
+    let [table, bar] = area.layout(&Layout::horizontal([
+        Constraint::Fill(1),
+        Constraint::Length(1),
+    ]));
+    (table, Some(bar))
+}
 
 fn list_block(width: u16) -> Block<'static> {
     let pad = if width < 48 { 1 } else { 2 };
@@ -30,6 +47,7 @@ fn track_cols(show_album: bool, show_dur: bool) -> Vec<Constraint> {
 }
 
 pub(super) fn draw_artists_table(frame: &mut Frame, area: Rect, app: &mut App) {
+    let (area, scroll_bar) = split_scroll(area, app.search_artists.len());
     app.hit_map.tracks_area = Some(area);
     let table_block = list_block(area.width);
     let table_inner = table_block.inner(area);
@@ -129,9 +147,13 @@ pub(super) fn draw_artists_table(frame: &mut Frame, area: Rect, app: &mut App) {
             idx,
         ));
     }
+    if let Some(bar) = scroll_bar {
+        draw_scrollbar(frame, bar, offset, rows_avail_h as usize, total);
+    }
 }
 
 pub(super) fn draw_albums_table(frame: &mut Frame, area: Rect, app: &mut App) {
+    let (area, scroll_bar) = split_scroll(area, app.visible_albums().len());
     app.hit_map.tracks_area = Some(area);
     let table_block = list_block(area.width);
     let table_inner = table_block.inner(area);
@@ -236,9 +258,13 @@ pub(super) fn draw_albums_table(frame: &mut Frame, area: Rect, app: &mut App) {
             idx,
         ));
     }
+    if let Some(bar) = scroll_bar {
+        draw_scrollbar(frame, bar, offset, rows_avail_h as usize, total);
+    }
 }
 
 pub(super) fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
+    let (area, scroll_bar) = split_scroll(area, app.visible_tracks().len());
     app.hit_map.tracks_area = Some(area);
     let table_block = list_block(area.width);
     let table_inner = table_block.inner(area);
@@ -408,5 +434,14 @@ pub(super) fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
             },
             row_idx,
         ));
+    }
+    if let Some(bar) = scroll_bar {
+        draw_scrollbar(
+            frame,
+            bar,
+            offset,
+            rows_avail_h as usize,
+            visible_len,
+        );
     }
 }
