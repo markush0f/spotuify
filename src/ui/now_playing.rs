@@ -51,8 +51,16 @@ pub(super) fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &mut Ap
             height: cover_h,
         };
         let accent = app.active_now_playing_accent().unwrap_or(SPOTIFY_GREEN);
-        let card_bg = blend_rgb((18, 18, 18), accent, if app.is_playing { 0.14 } else { 0.08 });
-        let border_fg = blend_rgb((38, 38, 38), accent, if app.is_playing { 0.65 } else { 0.35 });
+        let card_bg = blend_rgb(
+            (18, 18, 18),
+            accent,
+            if app.is_playing { 0.14 } else { 0.08 },
+        );
+        let border_fg = blend_rgb(
+            (38, 38, 38),
+            accent,
+            if app.is_playing { 0.65 } else { 0.35 },
+        );
         let card = Block::bordered()
             .border_type(BorderType::Rounded)
             .border_style(Style::new().fg(border_fg).bg(card_bg))
@@ -125,7 +133,9 @@ pub(super) fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &mut Ap
         x: info_area.x + x_pad,
         y: info_area.y + if info_area.height >= 5 { 1 } else { 0 },
         width: img_w,
-        height: info_area.height.saturating_sub(if info_area.height >= 5 { 1 } else { 0 }),
+        height: info_area
+            .height
+            .saturating_sub(if info_area.height >= 5 { 1 } else { 0 }),
     };
     if let Some(track) = app.playing_track() {
         let title_str = track.title.clone();
@@ -251,9 +261,12 @@ pub(super) fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &mut Ap
         qh_l,
     );
     frame.render_widget(
-        Paragraph::new(Span::styled(app.t("now_playing.queue_badge"), Style::new().fg(TEXT_MUTED)))
-            .alignment(Alignment::Right)
-            .style(Style::new().bg(card_bg)),
+        Paragraph::new(Span::styled(
+            app.t("now_playing.queue_badge"),
+            Style::new().fg(TEXT_MUTED),
+        ))
+        .alignment(Alignment::Right)
+        .style(Style::new().bg(card_bg)),
         qh_r,
     );
     frame.render_widget(

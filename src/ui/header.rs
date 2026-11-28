@@ -170,8 +170,16 @@ pub(super) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
                 },
             );
         } else {
-            let home_fg = if searching { TEXT_SECONDARY } else { SPOTIFY_GREEN };
-            let home_border = if searching { BORDER_SEARCH } else { SPOTIFY_GREEN };
+            let home_fg = if searching {
+                TEXT_SECONDARY
+            } else {
+                SPOTIFY_GREEN
+            };
+            let home_border = if searching {
+                BORDER_SEARCH
+            } else {
+                SPOTIFY_GREEN
+            };
             let home_block = Block::bordered()
                 .border_type(BorderType::Rounded)
                 .border_style(Style::new().fg(home_border).bg(BG_SEARCH))
@@ -218,7 +226,10 @@ pub(super) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
                 if app.demo_mode {
                     Some((" Esc ", Style::new().bg(BG_CHIP).fg(TEXT_SECONDARY)))
                 } else {
-                    Some((app.t("header.search_hint_submit"), Style::new().bg(SPOTIFY_GREEN).fg(BG_CANVAS).bold()))
+                    Some((
+                        app.t("header.search_hint_submit"),
+                        Style::new().bg(SPOTIFY_GREEN).fg(BG_CANVAS).bold(),
+                    ))
                 }
             } else if !app.search_query.is_empty() || app.search_results_ids.is_some() {
                 Some((" Esc ✕ ", Style::new().bg(BG_CHIP).fg(TEXT_SECONDARY)))
@@ -308,7 +319,10 @@ pub(super) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
 
     // --- Right: Optional DEMO pill + username + circular vector profile avatar ---
     let mut right_end = right.x + right.width;
-    let has_profile_icon = app.header_icons().and_then(|i| i.profile.as_ref()).is_some();
+    let has_profile_icon = app
+        .header_icons()
+        .and_then(|i| i.profile.as_ref())
+        .is_some();
 
     if let Some(proto) = app.header_icons().and_then(|i| i.profile.as_ref()) {
         if right_end >= right.x + HEADER_ICON_COLS {
@@ -369,4 +383,3 @@ pub(super) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
         );
     }
 }
-

@@ -163,7 +163,12 @@ fn render_search_protocol(picker: &Picker, focused: bool) -> Option<Protocol> {
     stroke_ring(&mut img, 20.0, 20.0, 11.5, 2.4, fg);
     stroke_segment(&mut img, (29.0, 29.0), (39.5, 39.5), 2.8, fg);
 
-    encode_icon(picker, img, HEADER_SEARCH_ICON_COLS, HEADER_SEARCH_ICON_ROWS)
+    encode_icon(
+        picker,
+        img,
+        HEADER_SEARCH_ICON_COLS,
+        HEADER_SEARCH_ICON_ROWS,
+    )
 }
 
 fn render_profile_protocol(picker: &Picker) -> Option<Protocol> {
@@ -188,11 +193,7 @@ fn render_profile_protocol(picker: &Picker) -> Option<Protocol> {
 }
 
 fn render_library_icon_protocol(picker: &Picker, focused: bool) -> Option<Protocol> {
-    let mut img = RgbaImage::from_pixel(
-        80,
-        80,
-        Rgba([BG_PANEL[0], BG_PANEL[1], BG_PANEL[2], 255]),
-    );
+    let mut img = RgbaImage::from_pixel(80, 80, Rgba([BG_PANEL[0], BG_PANEL[1], BG_PANEL[2], 255]));
     let fg = if focused { SPOTIFY_GREEN } else { LIGHT_GRAY };
     // Iconic Spotify "Your Library" 3-books silhouette: two vertical spines + one tilted spine
     fill_rounded_rect(&mut img, 14.0, 14.0, 23.0, 66.0, 3.0, fg);
@@ -202,11 +203,7 @@ fn render_library_icon_protocol(picker: &Picker, focused: bool) -> Option<Protoc
 }
 
 fn render_liked_thumb_protocol(picker: &Picker) -> Option<Protocol> {
-    let mut img = RgbaImage::from_pixel(
-        80,
-        80,
-        Rgba([BG_PANEL[0], BG_PANEL[1], BG_PANEL[2], 255]),
-    );
+    let mut img = RgbaImage::from_pixel(80, 80, Rgba([BG_PANEL[0], BG_PANEL[1], BG_PANEL[2], 255]));
     // Smooth diagonal Spotify Liked Songs gradient (deep violet -> periwinkle -> soft mint)
     fill_rounded_gradient_rect(
         &mut img,
@@ -226,11 +223,7 @@ fn render_liked_thumb_protocol(picker: &Picker) -> Option<Protocol> {
 }
 
 fn render_playlist_thumb_protocol(picker: &Picker) -> Option<Protocol> {
-    let mut img = RgbaImage::from_pixel(
-        80,
-        80,
-        Rgba([BG_PANEL[0], BG_PANEL[1], BG_PANEL[2], 255]),
-    );
+    let mut img = RgbaImage::from_pixel(80, 80, Rgba([BG_PANEL[0], BG_PANEL[1], BG_PANEL[2], 255]));
     fill_rounded_gradient_rect(
         &mut img,
         4.0,
@@ -314,12 +307,24 @@ pub fn render_transport_protocol(
     stroke_segment(&mut img, (48.0, 27.0), (60.0, 27.0), 3.0, shf_color);
     stroke_segment(&mut img, (60.0, 27.0), (74.0, 49.0), 3.0, shf_color);
     stroke_segment(&mut img, (74.0, 49.0), (85.0, 49.0), 3.0, shf_color);
-    fill_triangle(&mut img, (82.0, 42.0), (82.0, 56.0), (92.0, 49.0), shf_color);
+    fill_triangle(
+        &mut img,
+        (82.0, 42.0),
+        (82.0, 56.0),
+        (92.0, 49.0),
+        shf_color,
+    );
 
     stroke_segment(&mut img, (48.0, 49.0), (60.0, 49.0), 3.0, shf_color);
     stroke_segment(&mut img, (60.0, 49.0), (74.0, 27.0), 3.0, shf_color);
     stroke_segment(&mut img, (74.0, 27.0), (85.0, 27.0), 3.0, shf_color);
-    fill_triangle(&mut img, (82.0, 20.0), (82.0, 34.0), (92.0, 27.0), shf_color);
+    fill_triangle(
+        &mut img,
+        (82.0, 20.0),
+        (82.0, 34.0),
+        (92.0, 27.0),
+        shf_color,
+    );
     if shuffle {
         fill_circle(&mut img, 68.0, 68.0, 3.6, SPOTIFY_GREEN);
     }
@@ -365,13 +370,25 @@ pub fn render_transport_protocol(
     stroke_segment(&mut img, (434.0, 38.0), (434.0, 28.0), 3.0, rep_color);
     stroke_segment(&mut img, (434.0, 28.0), (439.0, 24.0), 3.0, rep_color);
     stroke_segment(&mut img, (439.0, 24.0), (464.0, 24.0), 3.0, rep_color);
-    fill_triangle(&mut img, (461.0, 17.0), (461.0, 31.0), (471.0, 24.0), rep_color);
+    fill_triangle(
+        &mut img,
+        (461.0, 17.0),
+        (461.0, 31.0),
+        (471.0, 24.0),
+        rep_color,
+    );
 
     // Bottom half going left + arrowhead
     stroke_segment(&mut img, (469.0, 38.0), (469.0, 48.0), 3.0, rep_color);
     stroke_segment(&mut img, (469.0, 48.0), (464.0, 52.0), 3.0, rep_color);
     stroke_segment(&mut img, (464.0, 52.0), (439.0, 52.0), 3.0, rep_color);
-    fill_triangle(&mut img, (442.0, 45.0), (442.0, 59.0), (432.0, 52.0), rep_color);
+    fill_triangle(
+        &mut img,
+        (442.0, 45.0),
+        (442.0, 59.0),
+        (432.0, 52.0),
+        rep_color,
+    );
     if repeat {
         fill_circle(&mut img, 452.0, 68.0, 3.6, SPOTIFY_GREEN);
     }
@@ -425,14 +442,7 @@ fn fill_circle_clipped(
     }
 }
 
-fn stroke_ring(
-    img: &mut RgbaImage,
-    cx: f32,
-    cy: f32,
-    r: f32,
-    half_width: f32,
-    rgb: [u8; 3],
-) {
+fn stroke_ring(img: &mut RgbaImage, cx: f32, cy: f32, r: f32, half_width: f32, rgb: [u8; 3]) {
     let outer = r + half_width;
     let min_x = (cx - outer - 1.5).floor() as i32;
     let max_x = (cx + outer + 1.5).ceil() as i32;
@@ -508,13 +518,7 @@ fn dist_to_segment(px: f32, py: f32, a: (f32, f32), b: (f32, f32)) -> f32 {
     ((px - qx).powi(2) + (py - qy).powi(2)).sqrt()
 }
 
-fn stroke_segment(
-    img: &mut RgbaImage,
-    a: (f32, f32),
-    b: (f32, f32),
-    radius: f32,
-    rgb: [u8; 3],
-) {
+fn stroke_segment(img: &mut RgbaImage, a: (f32, f32), b: (f32, f32), radius: f32, rgb: [u8; 3]) {
     let min_x = (a.0.min(b.0) - radius - 1.5).floor() as i32;
     let max_x = (a.0.max(b.0) + radius + 1.5).ceil() as i32;
     let min_y = (a.1.min(b.1) - radius - 1.5).floor() as i32;
@@ -528,13 +532,7 @@ fn stroke_segment(
     }
 }
 
-fn fill_triangle(
-    img: &mut RgbaImage,
-    a: (f32, f32),
-    b: (f32, f32),
-    c: (f32, f32),
-    rgb: [u8; 3],
-) {
+fn fill_triangle(img: &mut RgbaImage, a: (f32, f32), b: (f32, f32), c: (f32, f32), rgb: [u8; 3]) {
     let min_x = (a.0.min(b.0).min(c.0) - 1.5).floor() as i32;
     let max_x = (a.0.max(b.0).max(c.0) + 1.5).ceil() as i32;
     let min_y = (a.1.min(b.1).min(c.1) - 1.5).floor() as i32;

@@ -1,16 +1,16 @@
 //! Main content frame: playlist/artist/album hero banner and interactive mode tabs.
 
+use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
-use ratatui::Frame;
 use ratatui_image::Image;
 
-use crate::app::{format_total_duration, App, DetailKind, Focus, SearchTab, SPOTIFY_GREEN};
+use crate::app::{App, DetailKind, Focus, SPOTIFY_GREEN, SearchTab, format_total_duration};
 use crate::covers::blend_rgb;
 
-use super::{panel_block, tables, BG_BANNER, BG_CANVAS, BG_PANEL, TEXT_PRIMARY, TEXT_SECONDARY};
+use super::{BG_BANNER, BG_CANVAS, BG_PANEL, TEXT_PRIMARY, TEXT_SECONDARY, panel_block, tables};
 
 pub(super) fn draw_main(frame: &mut Frame, area: Rect, app: &mut App) {
     let outer = panel_block(Line::default(), app.focus == Focus::Tracks);

@@ -1,22 +1,19 @@
 //! Interactive tables for Tracks, Artists, and Albums with per-row mouse hit rects.
 
+use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Cell, Padding, Paragraph, Row, Table};
-use ratatui::Frame;
 
-use crate::app::{format_mm_ss, App, Focus, SPOTIFY_GREEN};
+use crate::app::{App, Focus, SPOTIFY_GREEN, format_mm_ss};
 
 use super::{
-    draw_scrollbar, BG_ELEVATED, BG_PANEL, BG_SELECTED, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    BG_ELEVATED, BG_PANEL, BG_SELECTED, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, draw_scrollbar,
 };
 
 fn split_scroll(area: Rect, total: usize) -> (Rect, Option<Rect>) {
-    let fit = list_block(area.width)
-        .inner(area)
-        .height
-        .saturating_sub(2) as usize;
+    let fit = list_block(area.width).inner(area).height.saturating_sub(2) as usize;
     if total <= fit || area.width <= 6 {
         return (area, None);
     }
@@ -436,12 +433,6 @@ pub(super) fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
         ));
     }
     if let Some(bar) = scroll_bar {
-        draw_scrollbar(
-            frame,
-            bar,
-            offset,
-            rows_avail_h as usize,
-            visible_len,
-        );
+        draw_scrollbar(frame, bar, offset, rows_avail_h as usize, visible_len);
     }
 }

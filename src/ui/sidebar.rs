@@ -1,17 +1,17 @@
 //! Left Library panel ("Tu biblioteca") with vector icon, playlist cards,
 //! cover thumbnails, active playback badges, and thin overflow scrollbar.
 
+use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Padding, Paragraph};
-use ratatui::Frame;
 use ratatui_image::Image;
 
 use crate::app::{App, Focus, SPOTIFY_GREEN};
 use crate::player_icons::{SIDEBAR_ICON_COLS, SIDEBAR_ICON_ROWS};
 
-use super::{draw_scrollbar, panel_block, truncate_ellipsis, BG_PANEL, TEXT_MUTED, TEXT_PRIMARY};
+use super::{BG_PANEL, TEXT_MUTED, TEXT_PRIMARY, draw_scrollbar, panel_block, truncate_ellipsis};
 
 pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &mut App) {
     app.hit_map.sidebar_area = Some(area);

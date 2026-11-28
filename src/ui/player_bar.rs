@@ -13,10 +13,8 @@ use crate::covers::blend_rgb;
 use crate::player_icons::{TRANSPORT_COLS, TRANSPORT_ROWS};
 
 use super::{
-    BG_CANVAS, BG_PANEL, BORDER_SUBTLE, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
-    truncate_ellipsis,
+    BG_CANVAS, BG_PANEL, BORDER_SUBTLE, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, truncate_ellipsis,
 };
-
 
 const BG_DOCK: Color = Color::Rgb(13, 13, 13);
 const PROGRESS_TRACK: Color = Color::Rgb(42, 42, 42);
@@ -147,10 +145,7 @@ pub(super) fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
                 Span::styled("─".repeat(rem_len), Style::new().fg(PROGRESS_TRACK)),
             ])
         } else {
-            Line::from(Span::styled(
-                "─".repeat(w),
-                Style::new().fg(PROGRESS_TRACK),
-            ))
+            Line::from(Span::styled("─".repeat(w), Style::new().fg(PROGRESS_TRACK)))
         };
         frame.render_widget(Paragraph::new(line).style(Style::new().bg(bg)), bar_rect);
     };
@@ -192,7 +187,11 @@ pub(super) fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
         render_scrubber(
             frame,
             scrubber_row,
-            if inline_timestamps { dock_bg } else { BG_CANVAS },
+            if inline_timestamps {
+                dock_bg
+            } else {
+                BG_CANVAS
+            },
         );
     }
 
@@ -281,7 +280,11 @@ pub(super) fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
                 Span::raw("  "),
                 Span::styled(
                     if track.liked { "♥" } else { "♡" },
-                    Style::new().fg(if track.liked { SPOTIFY_GREEN } else { TEXT_MUTED }),
+                    Style::new().fg(if track.liked {
+                        SPOTIFY_GREEN
+                    } else {
+                        TEXT_MUTED
+                    }),
                 ),
             ]),
             Line::from(Span::styled(
@@ -324,11 +327,36 @@ pub(super) fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
         let x0 = img_rect.x;
         let y0 = img_rect.y;
         let h = img_rect.height;
-        app.hit_map.transport_shuffle = Some(Rect { x: x0, y: y0, width: 6, height: h });
-        app.hit_map.transport_prev = Some(Rect { x: x0 + 6, y: y0, width: 5, height: h });
-        app.hit_map.transport_play = Some(Rect { x: x0 + 11, y: y0, width: 5, height: h });
-        app.hit_map.transport_next = Some(Rect { x: x0 + 16, y: y0, width: 5, height: h });
-        app.hit_map.transport_repeat = Some(Rect { x: x0 + 21, y: y0, width: 5, height: h });
+        app.hit_map.transport_shuffle = Some(Rect {
+            x: x0,
+            y: y0,
+            width: 6,
+            height: h,
+        });
+        app.hit_map.transport_prev = Some(Rect {
+            x: x0 + 6,
+            y: y0,
+            width: 5,
+            height: h,
+        });
+        app.hit_map.transport_play = Some(Rect {
+            x: x0 + 11,
+            y: y0,
+            width: 5,
+            height: h,
+        });
+        app.hit_map.transport_next = Some(Rect {
+            x: x0 + 16,
+            y: y0,
+            width: 5,
+            height: h,
+        });
+        app.hit_map.transport_repeat = Some(Rect {
+            x: x0 + 21,
+            y: y0,
+            width: 5,
+            height: h,
+        });
     } else {
         let [ctrl_row, sub_row] = center.layout(&Layout::vertical([
             Constraint::Length(1),
@@ -354,7 +382,10 @@ pub(super) fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
         } else if has_track {
             Span::styled(" ▸ ", Style::new().bg(TEXT_PRIMARY).fg(BG_CANVAS).bold())
         } else {
-            Span::styled(" ▸ ", Style::new().bg(Color::Rgb(42, 42, 42)).fg(TEXT_MUTED))
+            Span::styled(
+                " ▸ ",
+                Style::new().bg(Color::Rgb(42, 42, 42)).fg(TEXT_MUTED),
+            )
         };
         if center.width >= 22 {
             // 19 cols total: "⇄   «   [ ▸ ]   »   ↻"
@@ -378,11 +409,36 @@ pub(super) fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
             let pad = ctrl_row.width.saturating_sub(19) / 2;
             let bx = ctrl_row.x + pad;
             let by = ctrl_row.y;
-            app.hit_map.transport_shuffle = Some(Rect { x: bx, y: by, width: 3, height: 1 });
-            app.hit_map.transport_prev = Some(Rect { x: bx + 3, y: by, width: 4, height: 1 });
-            app.hit_map.transport_play = Some(Rect { x: bx + 7, y: by, width: 5, height: 1 });
-            app.hit_map.transport_next = Some(Rect { x: bx + 12, y: by, width: 4, height: 1 });
-            app.hit_map.transport_repeat = Some(Rect { x: bx + 16, y: by, width: 3, height: 1 });
+            app.hit_map.transport_shuffle = Some(Rect {
+                x: bx,
+                y: by,
+                width: 3,
+                height: 1,
+            });
+            app.hit_map.transport_prev = Some(Rect {
+                x: bx + 3,
+                y: by,
+                width: 4,
+                height: 1,
+            });
+            app.hit_map.transport_play = Some(Rect {
+                x: bx + 7,
+                y: by,
+                width: 5,
+                height: 1,
+            });
+            app.hit_map.transport_next = Some(Rect {
+                x: bx + 12,
+                y: by,
+                width: 4,
+                height: 1,
+            });
+            app.hit_map.transport_repeat = Some(Rect {
+                x: bx + 16,
+                y: by,
+                width: 3,
+                height: 1,
+            });
 
             if spacious && (app.shuffle || app.repeat) {
                 let dots = Line::from(vec![
@@ -420,9 +476,24 @@ pub(super) fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
             let pad = ctrl_row.width.saturating_sub(9) / 2;
             let bx = ctrl_row.x + pad;
             let by = ctrl_row.y;
-            app.hit_map.transport_prev = Some(Rect { x: bx, y: by, width: 2, height: 1 });
-            app.hit_map.transport_play = Some(Rect { x: bx + 2, y: by, width: 5, height: 1 });
-            app.hit_map.transport_next = Some(Rect { x: bx + 7, y: by, width: 2, height: 1 });
+            app.hit_map.transport_prev = Some(Rect {
+                x: bx,
+                y: by,
+                width: 2,
+                height: 1,
+            });
+            app.hit_map.transport_play = Some(Rect {
+                x: bx + 2,
+                y: by,
+                width: 5,
+                height: 1,
+            });
+            app.hit_map.transport_next = Some(Rect {
+                x: bx + 7,
+                y: by,
+                width: 2,
+                height: 1,
+            });
         }
         if !spacious && duration > 0 {
             frame.render_widget(
@@ -465,7 +536,10 @@ pub(super) fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
                     3..=5 => bar_accent,
                     _ => blend_rgb((255, 255, 255), bar_accent, 0.55),
                 };
-                right_spans.push(Span::styled(LEVELS[idx].to_string(), Style::new().fg(color)));
+                right_spans.push(Span::styled(
+                    LEVELS[idx].to_string(),
+                    Style::new().fg(color),
+                ));
             } else {
                 right_spans.push(Span::styled("▁", Style::new().fg(Color::Rgb(50, 50, 50))));
             }
