@@ -9,17 +9,20 @@ const navLinks = [
 ];
 ---
 
-<header class="sticky top-0 z-50 border-b border-border-subtle bg-canvas/95 backdrop-blur-sm">
-  <div class="page-shell flex h-18 items-center justify-between gap-6">
-    <a href="#" class="group flex items-center gap-3">
+<header
+  data-site-header
+  class="sticky top-0 z-50 border-b border-border-subtle bg-canvas/95 pt-[env(safe-area-inset-top)] backdrop-blur-sm"
+>
+  <div class="page-shell flex min-h-16 items-center justify-between gap-2 sm:gap-6">
+    <a href="#" class="group flex min-w-0 items-center gap-2 sm:gap-3">
       <img
         src="/logo.png"
         alt="Spotuify logo"
         width="40"
         height="40"
-        class="h-10 w-10 transition-transform duration-200 group-hover:scale-105"
+        class="h-9 w-9 shrink-0 sm:h-10 sm:w-10 transition-transform duration-200 group-hover:scale-105"
       />
-      <span class="text-lg font-bold tracking-tight text-text-primary">
+      <span class="hidden min-[420px]:inline truncate text-lg font-bold tracking-tight text-text-primary">
         spotuify
       </span>
     </a>
@@ -28,19 +31,20 @@ const navLinks = [
       {navLinks.map((link) => (
         <a
           href={link.href}
-          class="text-sm text-text-secondary transition-colors hover:text-text-primary"
+          class="tap inline-flex items-center text-sm text-text-secondary transition-colors hover:text-text-primary"
         >
           {link.label}
         </a>
       ))}
     </nav>
 
-    <div class="flex items-center gap-3">
+    <div class="flex shrink-0 items-center gap-2">
       <a
         href={REPO_URL}
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex items-center gap-2 rounded-md border border-border-strong bg-panel px-4 py-2 text-sm text-text-secondary transition-colors hover:border-spotify/70 hover:text-text-primary"
+        aria-label="GitHub"
+        class="tap inline-flex h-11 w-11 items-center justify-center rounded-md border border-border-strong bg-panel text-text-secondary transition-colors hover:border-spotify/70 hover:text-text-primary sm:h-auto sm:w-auto sm:gap-2 sm:px-4 sm:py-2"
       >
         <svg
           class="h-4 w-4"
@@ -58,10 +62,85 @@ const navLinks = [
       </a>
       <a
         href="#install"
-        class="inline-flex items-center rounded-md bg-spotify px-4 py-2 text-sm font-bold text-black transition-colors hover:bg-spotify-bright"
+        class="tap inline-flex min-h-11 items-center rounded-md bg-spotify px-4 text-sm font-bold text-black transition-colors hover:bg-spotify-bright"
       >
         Install
       </a>
+      <button
+        type="button"
+        class="inline-flex h-11 w-11 items-center justify-center rounded-md border border-border-strong text-text-primary md:hidden"
+        aria-expanded="false"
+        aria-controls="mobile-nav"
+        aria-label="Open menu"
+        data-nav-toggle
+      >
+        <svg data-icon-open class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+        <svg data-icon-close class="hidden h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
     </div>
   </div>
+
+  <div id="mobile-nav" hidden class="border-t border-border-subtle bg-canvas md:hidden">
+    <nav aria-label="Mobile" class="page-shell flex flex-col py-2">
+      {navLinks.map((link) => (
+        <a
+          href={link.href}
+          class="flex min-h-11 items-center border-b border-border-subtle/70 text-sm text-text-secondary last:border-b-0 hover:text-text-primary"
+        >
+          {link.label}
+        </a>
+      ))}
+    </nav>
+  </div>
 </header>
+
+<script>
+  const header = document.querySelector<HTMLElement>('[data-site-header]');
+  const toggle = header?.querySelector<HTMLButtonElement>('[data-nav-toggle]');
+  const panel = document.getElementById('mobile-nav');
+  const openIcon = header?.querySelector<HTMLElement>('[data-icon-open]');
+  const closeIcon = header?.querySelector<HTMLElement>('[data-icon-close]');
+
+  if (header && toggle && panel && openIcon && closeIcon) {
+    const setOpen = (open: boolean) => {
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+      panel.hidden = !open;
+      openIcon.classList.toggle('hidden', open);
+      closeIcon.classList.toggle('hidden', !open);
+    };
+
+    toggle.addEventListener('click', () => {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      setOpen(open);
+      if (open) panel.querySelector('a')?.focus();
+    });
+
+    panel.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => {
+        setOpen(false);
+        toggle.focus();
+      });
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+
+    document.addEventListener('click', (event) => {
+      if (toggle.getAttribute('aria-expanded') !== 'true') return;
+      if (event.target instanceof Node && !header.contains(event.target)) setOpen(false);
+    });
+
+    window.matchMedia('(min-width: 768px)').addEventListener('change', (event) => {
+      if (event.matches) setOpen(false);
+    });
+  }
+</script>

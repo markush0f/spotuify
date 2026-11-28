@@ -50,15 +50,40 @@ impl Drop for MouseCaptureGuard {
 enum BackendEvent {
     Username(String),
     Playlists(Vec<Playlist>),
-    PlaylistTracks { playlist_idx: usize, tracks: Vec<Track> },
-    SearchResults { query: String, offset: u32, tracks: Vec<Track> },
-    ArtistResults { query: String, offset: u32, artists: Vec<ArtistItem> },
-    AlbumResults { query: String, offset: u32, albums: Vec<AlbumItem> },
+    PlaylistTracks {
+        playlist_idx: usize,
+        tracks: Vec<Track>,
+    },
+    SearchResults {
+        query: String,
+        offset: u32,
+        tracks: Vec<Track>,
+    },
+    ArtistResults {
+        query: String,
+        offset: u32,
+        artists: Vec<ArtistItem>,
+    },
+    AlbumResults {
+        query: String,
+        offset: u32,
+        albums: Vec<AlbumItem>,
+    },
     AlbumTracksLoaded(Vec<Track>),
-    ArtistDetailsLoaded { tracks: Vec<Track>, albums: Vec<AlbumItem> },
+    ArtistDetailsLoaded {
+        tracks: Vec<Track>,
+        albums: Vec<AlbumItem>,
+    },
     SearchError(String),
-    CoverLoaded { slot: CoverSlot, url: String, protocol: Protocol },
-    CoverColor { url: String, color: ratatui::style::Color },
+    CoverLoaded {
+        slot: CoverSlot,
+        url: String,
+        protocol: Protocol,
+    },
+    CoverColor {
+        url: String,
+        color: ratatui::style::Color,
+    },
     UpdateAvailable(String),
     Status(String),
 }
@@ -208,8 +233,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let http = cover_http.clone();
                     let tx = backend_tx.clone();
                     tokio::spawn(async move {
-                        if let Ok(color) =
-                            covers::fetch_accent_color(http, url.clone(), lang).await
+                        if let Ok(color) = covers::fetch_accent_color(http, url.clone(), lang).await
                         {
                             let _ = tx.send(BackendEvent::CoverColor { url, color });
                         }
@@ -532,8 +556,8 @@ mod tests {
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     };
-    use ratatui::Terminal;
     use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
 
     fn press(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::NONE)
@@ -578,7 +602,24 @@ mod tests {
         assert!(compact.contains("Daily Mix 1"));
         assert!(!compact.contains("Up Next"));
 
-        let _tiny = render_to_string(&mut app, 40, 15);
+        let phone = render_to_string(&mut app, 40, 24);
+        assert!(phone.contains("As It Was"), "{phone}");
+        assert!(phone.contains("Your Library"), "{phone}");
+        assert!(!phone.contains("After Hours"), "{phone}");
+        let bar = app.hit_map.library_toggle.expect("library toggle");
+        app.on_mouse(click(bar.x, bar.y));
+        assert_eq!(app.focus, Focus::Sidebar);
+        let lib = render_to_string(&mut app, 40, 24);
+        assert!(lib.contains("Daily Mix 1"), "{lib}");
+        app.on_mouse(click(
+            app.hit_map.library_toggle.expect("library toggle").x,
+            app.hit_map.library_toggle.expect("library toggle").y,
+        ));
+        assert_eq!(app.focus, Focus::Tracks);
+
+        let short = render_to_string(&mut app, 100, 14);
+        assert!(short.contains("As It Was"), "{short}");
+        assert!(full.contains("After Hours"));
     }
 
     #[test]

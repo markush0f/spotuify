@@ -1,20 +1,37 @@
 //! Interactive tables for Tracks, Artists, and Albums with per-row mouse hit rects.
 
-use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Cell, Padding, Paragraph, Row, Table};
+use ratatui::Frame;
 
-use crate::app::{App, Focus, SPOTIFY_GREEN, format_mm_ss};
+use crate::app::{format_mm_ss, App, Focus, SPOTIFY_GREEN};
 
 use super::{BG_ELEVATED, BG_PANEL, BG_SELECTED, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY};
 
+fn list_block(width: u16) -> Block<'static> {
+    let pad = if width < 48 { 1 } else { 2 };
+    Block::new()
+        .style(Style::new().bg(BG_PANEL))
+        .padding(Padding::new(pad, pad, 1, 0))
+}
+
+fn track_cols(show_album: bool, show_dur: bool) -> Vec<Constraint> {
+    let mut cols = vec![Constraint::Length(3), Constraint::Fill(3)];
+    if show_album {
+        cols.push(Constraint::Fill(2));
+    }
+    cols.push(Constraint::Length(2));
+    if show_dur {
+        cols.push(Constraint::Length(6));
+    }
+    cols
+}
+
 pub(super) fn draw_artists_table(frame: &mut Frame, area: Rect, app: &mut App) {
     app.hit_map.tracks_area = Some(area);
-    let table_block = Block::new()
-        .style(Style::new().bg(BG_PANEL))
-        .padding(Padding::new(2, 2, 1, 0));
+    let table_block = list_block(area.width);
     let table_inner = table_block.inner(area);
 
     let lang = app.lang;
@@ -32,18 +49,24 @@ pub(super) fn draw_artists_table(frame: &mut Frame, area: Rect, app: &mut App) {
         return;
     }
 
-    let header = Row::new(vec![
-        Cell::from("#"),
-        Cell::from(lang.t("tables.col_artist")),
-        Cell::from(lang.t("tables.col_genre")),
-        Cell::from(Line::from(lang.t("tables.col_open")).alignment(Alignment::Right)),
-    ])
-    .style(
-        Style::new()
-            .fg(TEXT_MUTED)
-            .add_modifier(Modifier::UNDERLINED),
-    )
-    .bottom_margin(1);
+    let show_genre = table_inner.width >= 36;
+    let show_open = table_inner.width >= 24;
+    let mut header_cells = vec![Cell::from("#"), Cell::from(lang.t("tables.col_artist"))];
+    if show_genre {
+        header_cells.push(Cell::from(lang.t("tables.col_genre")));
+    }
+    if show_open {
+        header_cells.push(Cell::from(
+            Line::from(lang.t("tables.col_open")).alignment(Alignment::Right),
+        ));
+    }
+    let header = Row::new(header_cells)
+        .style(
+            Style::new()
+                .fg(TEXT_MUTED)
+                .add_modifier(Modifier::UNDERLINED),
+        )
+        .bottom_margin(1);
 
     let focused = app.focus == Focus::Tracks;
     let total = app.search_artists.len();
@@ -54,23 +77,30 @@ pub(super) fn draw_artists_table(frame: &mut Frame, area: Rect, app: &mut App) {
         .map(|(i, a)| {
             let is_sel = focused && i == app.selected_result_row;
             let row_bg = if is_sel { BG_SELECTED } else { BG_PANEL };
-            Row::new(vec![
+            let mut cells = vec![
                 Cell::from(format!("{}", i + 1)).style(Style::new().fg(TEXT_SECONDARY)),
                 Cell::from(a.name.as_str()).style(Style::new().fg(TEXT_PRIMARY).bold()),
-                Cell::from(a.genres.as_str()).style(Style::new().fg(TEXT_SECONDARY)),
-                Cell::from(Line::from("→").alignment(Alignment::Right))
-                    .style(Style::new().fg(if is_sel { SPOTIFY_GREEN } else { TEXT_MUTED })),
-            ])
-            .style(Style::new().bg(row_bg))
+            ];
+            if show_genre {
+                cells.push(Cell::from(a.genres.as_str()).style(Style::new().fg(TEXT_SECONDARY)));
+            }
+            if show_open {
+                cells.push(
+                    Cell::from(Line::from("→").alignment(Alignment::Right))
+                        .style(Style::new().fg(if is_sel { SPOTIFY_GREEN } else { TEXT_MUTED })),
+                );
+            }
+            Row::new(cells).style(Style::new().bg(row_bg))
         })
         .collect();
 
-    let col_constraints = [
-        Constraint::Length(3),
-        Constraint::Fill(3),
-        Constraint::Fill(2),
-        Constraint::Length(6),
-    ];
+    let mut col_constraints = vec![Constraint::Length(3), Constraint::Fill(3)];
+    if show_genre {
+        col_constraints.push(Constraint::Fill(2));
+    }
+    if show_open {
+        col_constraints.push(Constraint::Length(4));
+    }
     let table = Table::new(rows, col_constraints)
         .header(header)
         .block(table_block)
@@ -103,9 +133,7 @@ pub(super) fn draw_artists_table(frame: &mut Frame, area: Rect, app: &mut App) {
 
 pub(super) fn draw_albums_table(frame: &mut Frame, area: Rect, app: &mut App) {
     app.hit_map.tracks_area = Some(area);
-    let table_block = Block::new()
-        .style(Style::new().bg(BG_PANEL))
-        .padding(Padding::new(2, 2, 1, 0));
+    let table_block = list_block(area.width);
     let table_inner = table_block.inner(area);
 
     let lang = app.lang;
@@ -124,19 +152,25 @@ pub(super) fn draw_albums_table(frame: &mut Frame, area: Rect, app: &mut App) {
         return;
     }
 
-    let header = Row::new(vec![
-        Cell::from("#"),
-        Cell::from(lang.t("tables.col_album")),
-        Cell::from(lang.t("tables.col_artist")),
-        Cell::from(lang.t("tables.col_year")),
-        Cell::from(Line::from(lang.t("tables.col_tracks")).alignment(Alignment::Right)),
-    ])
-    .style(
-        Style::new()
-            .fg(TEXT_MUTED)
-            .add_modifier(Modifier::UNDERLINED),
-    )
-    .bottom_margin(1);
+    let show_artist = table_inner.width >= 34;
+    let show_meta = table_inner.width >= 48;
+    let mut header_cells = vec![Cell::from("#"), Cell::from(lang.t("tables.col_album"))];
+    if show_artist {
+        header_cells.push(Cell::from(lang.t("tables.col_artist")));
+    }
+    if show_meta {
+        header_cells.push(Cell::from(lang.t("tables.col_year")));
+        header_cells.push(Cell::from(
+            Line::from(lang.t("tables.col_tracks")).alignment(Alignment::Right),
+        ));
+    }
+    let header = Row::new(header_cells)
+        .style(
+            Style::new()
+                .fg(TEXT_MUTED)
+                .add_modifier(Modifier::UNDERLINED),
+        )
+        .bottom_margin(1);
 
     let focused = app.focus == Focus::Tracks;
     let total = albums.len();
@@ -146,25 +180,34 @@ pub(super) fn draw_albums_table(frame: &mut Frame, area: Rect, app: &mut App) {
         .map(|(i, a)| {
             let is_sel = focused && i == app.selected_result_row;
             let row_bg = if is_sel { BG_SELECTED } else { BG_PANEL };
-            Row::new(vec![
+            let mut cells = vec![
                 Cell::from(format!("{}", i + 1)).style(Style::new().fg(TEXT_SECONDARY)),
                 Cell::from(a.name.as_str()).style(Style::new().fg(TEXT_PRIMARY).bold()),
-                Cell::from(a.artist.as_str()).style(Style::new().fg(TEXT_SECONDARY)),
-                Cell::from(a.year.as_str()).style(Style::new().fg(TEXT_MUTED)),
-                Cell::from(Line::from(format!("{}", a.total_tracks)).alignment(Alignment::Right))
+            ];
+            if show_artist {
+                cells.push(Cell::from(a.artist.as_str()).style(Style::new().fg(TEXT_SECONDARY)));
+            }
+            if show_meta {
+                cells.push(Cell::from(a.year.as_str()).style(Style::new().fg(TEXT_MUTED)));
+                cells.push(
+                    Cell::from(
+                        Line::from(format!("{}", a.total_tracks)).alignment(Alignment::Right),
+                    )
                     .style(Style::new().fg(TEXT_SECONDARY)),
-            ])
-            .style(Style::new().bg(row_bg))
+                );
+            }
+            Row::new(cells).style(Style::new().bg(row_bg))
         })
         .collect();
 
-    let col_constraints = [
-        Constraint::Length(3),
-        Constraint::Fill(3),
-        Constraint::Fill(2),
-        Constraint::Length(6),
-        Constraint::Length(7),
-    ];
+    let mut col_constraints = vec![Constraint::Length(3), Constraint::Fill(3)];
+    if show_artist {
+        col_constraints.push(Constraint::Fill(2));
+    }
+    if show_meta {
+        col_constraints.push(Constraint::Length(6));
+        col_constraints.push(Constraint::Length(7));
+    }
     let table = Table::new(rows, col_constraints)
         .header(header)
         .block(table_block)
@@ -195,12 +238,9 @@ pub(super) fn draw_albums_table(frame: &mut Frame, area: Rect, app: &mut App) {
     }
 }
 
-
 pub(super) fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
     app.hit_map.tracks_area = Some(area);
-    let table_block = Block::new()
-        .style(Style::new().bg(BG_PANEL))
-        .padding(Padding::new(2, 2, 1, 0));
+    let table_block = list_block(area.width);
     let table_inner = table_block.inner(area);
 
     let lang = app.lang;
@@ -231,19 +271,23 @@ pub(super) fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
         return;
     }
 
-    let header = Row::new(vec![
-        Cell::from("#"),
-        Cell::from(lang.t("tables.col_title")),
-        Cell::from(lang.t("tables.col_album")),
-        Cell::from(""),
-        Cell::from(Line::from("◷").alignment(Alignment::Right)),
-    ])
-    .style(
-        Style::new()
-            .fg(TEXT_MUTED)
-            .add_modifier(Modifier::UNDERLINED),
-    )
-    .bottom_margin(1);
+    let show_album = table_inner.width >= 42;
+    let show_dur = show_album || table_inner.width >= 28;
+    let mut header_cells = vec![Cell::from("#"), Cell::from(lang.t("tables.col_title"))];
+    if show_album {
+        header_cells.push(Cell::from(lang.t("tables.col_album")));
+    }
+    header_cells.push(Cell::from(""));
+    if show_dur {
+        header_cells.push(Cell::from(Line::from("◷").alignment(Alignment::Right)));
+    }
+    let header = Row::new(header_cells)
+        .style(
+            Style::new()
+                .fg(TEXT_MUTED)
+                .add_modifier(Modifier::UNDERLINED),
+        )
+        .bottom_margin(1);
 
     let tracks_focused = app.focus == Focus::Tracks;
     let rows: Vec<Row> = visible
@@ -279,31 +323,30 @@ pub(super) fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
                 Span::styled(format!("  {}", t.artist), Style::new().fg(TEXT_SECONDARY)),
             ]));
 
-            let album_cell = Cell::from(t.album.as_str()).style(Style::new().fg(TEXT_SECONDARY));
-            let heart_cell = if t.liked {
+            let mut cells = vec![num_cell, title_cell];
+            if show_album {
+                cells.push(Cell::from(t.album.as_str()).style(Style::new().fg(TEXT_SECONDARY)));
+            }
+            cells.push(if t.liked {
                 Cell::from("♥").style(Style::new().fg(SPOTIFY_GREEN))
             } else {
                 Cell::from("♡").style(Style::new().fg(TEXT_MUTED))
-            };
-            let dur_cell = Cell::from(
-                Line::from(format_mm_ss(t.duration_secs)).alignment(Alignment::Right),
-            )
-            .style(Style::new().fg(TEXT_SECONDARY));
-
-            Row::new(vec![num_cell, title_cell, album_cell, heart_cell, dur_cell])
-                .style(Style::new().bg(row_bg))
+            });
+            if show_dur {
+                cells.push(
+                    Cell::from(
+                        Line::from(format_mm_ss(t.duration_secs)).alignment(Alignment::Right),
+                    )
+                    .style(Style::new().fg(TEXT_SECONDARY)),
+                );
+            }
+            Row::new(cells).style(Style::new().bg(row_bg))
         })
         .collect();
 
     let visible_len = visible.len();
-    let col_constraints = [
-        Constraint::Length(3),
-        Constraint::Fill(3),
-        Constraint::Fill(2),
-        Constraint::Length(2),
-        Constraint::Length(6),
-    ];
-    let table = Table::new(rows, col_constraints)
+    let col_constraints = track_cols(show_album, show_dur);
+    let table = Table::new(rows, col_constraints.clone())
         .header(header)
         .block(table_block)
         .column_spacing(2);
@@ -318,8 +361,19 @@ pub(super) fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
     // Header row (1) + bottom_margin (1) = 2 rows before first data row
     let rows_start_y = table_inner.y.saturating_add(2);
     let rows_avail_h = table_inner.height.saturating_sub(2);
-    let [c_num, _c_title, _c_album, c_heart, _c_dur] =
-        table_inner.layout(&Layout::horizontal(col_constraints).spacing(2));
+    let (c_num, c_heart) = if show_album {
+        let [c_num, _, _, c_heart, _] =
+            table_inner.layout(&Layout::horizontal(col_constraints).spacing(2));
+        (c_num, c_heart)
+    } else if show_dur {
+        let [c_num, _, c_heart, _] =
+            table_inner.layout(&Layout::horizontal(col_constraints).spacing(2));
+        (c_num, c_heart)
+    } else {
+        let [c_num, _, c_heart] =
+            table_inner.layout(&Layout::horizontal(col_constraints).spacing(2));
+        (c_num, c_heart)
+    };
 
     for i in 0..rows_avail_h as usize {
         let row_idx = offset + i;
@@ -356,4 +410,3 @@ pub(super) fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
         ));
     }
 }
-

@@ -6,7 +6,7 @@
 use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
 
 use super::hit_map::rect_contains;
-use super::{App, AppAction, Focus, UiHitMap, wrap_step};
+use super::{wrap_step, App, AppAction, Focus, UiHitMap};
 
 impl App {
     pub fn on_mouse(&mut self, mouse: MouseEvent) {
@@ -95,9 +95,13 @@ impl App {
                 // Header: search hint badge (Esc ✕ / ↵ Buscar)
                 if let Some(r) = hit.search_hint {
                     if rect_contains(r, col, row) {
-                        if self.focus == Focus::Search && !self.demo_mode && !self.search_query.trim().is_empty() {
+                        if self.focus == Focus::Search
+                            && !self.demo_mode
+                            && !self.search_query.trim().is_empty()
+                        {
                             self.on_search_key(KeyCode::Enter);
-                        } else if !self.search_query.is_empty() || self.search_results_ids.is_some() {
+                        } else if !self.search_query.is_empty() || self.search_results_ids.is_some()
+                        {
                             self.search_query.clear();
                             self.search_results_ids = None;
                             self.focus = Focus::Tracks;
@@ -148,6 +152,18 @@ impl App {
                     return;
                 }
 
+                if hit
+                    .library_toggle
+                    .is_some_and(|r| rect_contains(r, col, row))
+                {
+                    self.focus = if self.focus == Focus::Sidebar {
+                        Focus::Tracks
+                    } else {
+                        Focus::Sidebar
+                    };
+                    return;
+                }
+
                 // Sidebar: playlist cards
                 for &(r, p_idx) in &hit.playlist_cards {
                     if rect_contains(r, col, row) {
@@ -161,21 +177,32 @@ impl App {
                 }
 
                 // Banner: Play/Pause pill & Heart
-                if hit.banner_play_btn.is_some_and(|r| rect_contains(r, col, row)) {
-                    if self.playing_track_id.is_some() && self.playing_playlist == self.active_playlist {
+                if hit
+                    .banner_play_btn
+                    .is_some_and(|r| rect_contains(r, col, row))
+                {
+                    if self.playing_track_id.is_some()
+                        && self.playing_playlist == self.active_playlist
+                    {
                         self.toggle_play_pause();
                     } else if let Some(first_id) = self.visible_tracks().first().map(|t| t.id) {
                         self.play_track_by_id(first_id, self.active_playlist);
                     }
                     return;
                 }
-                if hit.banner_heart_btn.is_some_and(|r| rect_contains(r, col, row)) {
+                if hit
+                    .banner_heart_btn
+                    .is_some_and(|r| rect_contains(r, col, row))
+                {
                     self.toggle_like_selected();
                     return;
                 }
 
                 // Search tabs (Canciones / Artistas / Álbumes) & Detail tabs / Back button
-                if hit.detail_back_btn.is_some_and(|r| rect_contains(r, col, row)) {
+                if hit
+                    .detail_back_btn
+                    .is_some_and(|r| rect_contains(r, col, row))
+                {
                     self.detail_view = None;
                     self.detail_show_albums = false;
                     return;
@@ -235,7 +262,8 @@ impl App {
                         self.focus = Focus::Tracks;
                         self.selected_track_row = row_idx;
                         if already_selected {
-                            if let Some(track_id) = self.visible_tracks().get(row_idx).map(|t| t.id) {
+                            if let Some(track_id) = self.visible_tracks().get(row_idx).map(|t| t.id)
+                            {
                                 self.play_track_by_id(track_id, self.active_playlist);
                             }
                         }
@@ -244,7 +272,10 @@ impl App {
                 }
 
                 // Now Playing panel: like heart & upcoming queue items
-                if hit.now_playing_heart.is_some_and(|r| rect_contains(r, col, row)) {
+                if hit
+                    .now_playing_heart
+                    .is_some_and(|r| rect_contains(r, col, row))
+                {
                     if let Some(id) = self.playing_track_id {
                         self.toggle_like_track_id(id);
                     }
@@ -271,23 +302,38 @@ impl App {
                 }
 
                 // Player bar: transport controls
-                if hit.transport_shuffle.is_some_and(|r| rect_contains(r, col, row)) {
+                if hit
+                    .transport_shuffle
+                    .is_some_and(|r| rect_contains(r, col, row))
+                {
                     self.shuffle = !self.shuffle;
                     return;
                 }
-                if hit.transport_prev.is_some_and(|r| rect_contains(r, col, row)) {
+                if hit
+                    .transport_prev
+                    .is_some_and(|r| rect_contains(r, col, row))
+                {
                     self.prev_track();
                     return;
                 }
-                if hit.transport_play.is_some_and(|r| rect_contains(r, col, row)) {
+                if hit
+                    .transport_play
+                    .is_some_and(|r| rect_contains(r, col, row))
+                {
                     self.toggle_play_pause();
                     return;
                 }
-                if hit.transport_next.is_some_and(|r| rect_contains(r, col, row)) {
+                if hit
+                    .transport_next
+                    .is_some_and(|r| rect_contains(r, col, row))
+                {
                     self.next_track();
                     return;
                 }
-                if hit.transport_repeat.is_some_and(|r| rect_contains(r, col, row)) {
+                if hit
+                    .transport_repeat
+                    .is_some_and(|r| rect_contains(r, col, row))
+                {
                     self.repeat = !self.repeat;
                     return;
                 }
@@ -323,5 +369,4 @@ impl App {
             _ => {}
         }
     }
-
 }

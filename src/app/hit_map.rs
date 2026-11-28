@@ -16,6 +16,7 @@ pub struct UiHitMap {
     pub search_hint: Option<Rect>,
 
     pub sidebar_area: Option<Rect>,
+    pub library_toggle: Option<Rect>,
     pub playlist_cards: Vec<(Rect, usize)>,
 
     pub banner_play_btn: Option<Rect>,
@@ -56,6 +57,7 @@ impl UiHitMap {
         self.search_hint = None;
 
         self.sidebar_area = None;
+        self.library_toggle = None;
         self.playlist_cards.clear();
 
         self.banner_play_btn = None;

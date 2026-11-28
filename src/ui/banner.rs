@@ -1,18 +1,16 @@
 //! Main content frame: playlist/artist/album hero banner and interactive mode tabs.
 
-use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
+use ratatui::Frame;
 use ratatui_image::Image;
 
-use crate::app::{App, DetailKind, Focus, SPOTIFY_GREEN, SearchTab, format_total_duration};
+use crate::app::{format_total_duration, App, DetailKind, Focus, SearchTab, SPOTIFY_GREEN};
 use crate::covers::blend_rgb;
 
-use super::{
-    BG_BANNER, BG_CANVAS, BG_PANEL, TEXT_PRIMARY, TEXT_SECONDARY, panel_block, tables,
-};
+use super::{panel_block, tables, BG_BANNER, BG_CANVAS, BG_PANEL, TEXT_PRIMARY, TEXT_SECONDARY};
 
 pub(super) fn draw_main(frame: &mut Frame, area: Rect, app: &mut App) {
     let outer = panel_block(Line::default(), app.focus == Focus::Tracks);
@@ -20,29 +18,61 @@ pub(super) fn draw_main(frame: &mut Frame, area: Rect, app: &mut App) {
     frame.render_widget(outer, area);
 
     let show_bar = app.is_search_mode() || app.detail_view.is_some();
-    if show_bar {
+    let (banner_h, tab_h) = main_chrome(inner.height, show_bar);
+    if banner_h > 0 && tab_h > 0 {
         let [banner, tab_bar, content_area] = inner.layout(&Layout::vertical([
-            Constraint::Length(8),
-            Constraint::Length(2),
+            Constraint::Length(banner_h),
+            Constraint::Length(tab_h),
             Constraint::Fill(1),
         ]));
         draw_playlist_banner(frame, banner, app);
         draw_mode_tabs(frame, tab_bar, app);
-        if app.showing_artists_list() {
-            tables::draw_artists_table(frame, content_area, app);
-        } else if app.showing_albums_list() {
-            tables::draw_albums_table(frame, content_area, app);
-        } else {
-            tables::draw_track_table(frame, content_area, app);
-        }
-    } else {
-        let [banner, tracks_area] = inner.layout(&Layout::vertical([
-            Constraint::Length(8),
+        draw_list(frame, content_area, app);
+    } else if banner_h > 0 {
+        let [banner, content_area] = inner.layout(&Layout::vertical([
+            Constraint::Length(banner_h),
             Constraint::Fill(1),
         ]));
         draw_playlist_banner(frame, banner, app);
-        tables::draw_track_table(frame, tracks_area, app);
+        draw_list(frame, content_area, app);
+    } else if tab_h > 0 {
+        let [tab_bar, content_area] = inner.layout(&Layout::vertical([
+            Constraint::Length(tab_h),
+            Constraint::Fill(1),
+        ]));
+        draw_mode_tabs(frame, tab_bar, app);
+        draw_list(frame, content_area, app);
+    } else {
+        draw_list(frame, inner, app);
     }
+}
+
+fn draw_list(frame: &mut Frame, area: Rect, app: &mut App) {
+    if app.showing_artists_list() {
+        tables::draw_artists_table(frame, area, app);
+    } else if app.showing_albums_list() {
+        tables::draw_albums_table(frame, area, app);
+    } else {
+        tables::draw_track_table(frame, area, app);
+    }
+}
+
+/// Keep list chrome plus two tracks when the terminal is short. Banner shrinks first.
+fn main_chrome(inner_h: u16, with_tabs: bool) -> (u16, u16) {
+    let tabs = if with_tabs && inner_h >= 6 { 2 } else { 0 };
+    let rest = inner_h.saturating_sub(tabs);
+    let list_floor = 6.min(rest);
+    let room = rest.saturating_sub(list_floor);
+    let banner = if room >= 8 {
+        8
+    } else if room >= 5 {
+        5
+    } else if room >= 3 {
+        3
+    } else {
+        0
+    };
+    (banner, tabs)
 }
 
 fn draw_mode_tabs(frame: &mut Frame, area: Rect, app: &mut App) {
@@ -153,8 +183,10 @@ fn draw_mode_tabs(frame: &mut Frame, area: Rect, app: &mut App) {
     );
 }
 
-
 fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
     let has_banner_cover = app.active_banner_cover().is_some();
     let dyn_accent = if has_banner_cover {
         None
@@ -165,16 +197,30 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
         .map(|c| blend_rgb((18, 18, 18), c, 0.16))
         .unwrap_or(BG_BANNER);
 
+    let h_pad = if area.width < 40 { 1 } else { 2 };
+    let v_pad = if area.height <= 3 { 0 } else { 1 };
     let banner_block = Block::new()
         .style(Style::new().bg(banner_bg))
-        .padding(Padding::new(2, 2, 1, 0));
+        .padding(Padding::new(h_pad, h_pad, v_pad, 0));
     let inner = banner_block.inner(area);
     frame.render_widget(banner_block, area);
 
-    let [cover_area, meta_area] = inner.layout(&Layout::horizontal([
-        Constraint::Length(14),
-        Constraint::Fill(1),
-    ]));
+    let cover_w = if inner.width >= 52 {
+        14
+    } else if inner.width >= 36 {
+        8
+    } else {
+        0
+    };
+    let (cover_area, meta_area) = if cover_w == 0 {
+        (Rect::default(), inner)
+    } else {
+        let [cover_area, meta_area] = inner.layout(&Layout::horizontal([
+            Constraint::Length(cover_w),
+            Constraint::Fill(1),
+        ]));
+        (cover_area, meta_area)
+    };
 
     let lang = app.lang;
     let (accent, icon, badge, title, description, owner, count) =
@@ -194,9 +240,18 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
             )
         } else if app.is_search_mode() {
             let (badge, count) = match app.search_tab {
-                SearchTab::Tracks => (lang.t("banner.badge_search_tracks"), app.visible_tracks().len()),
-                SearchTab::Artists => (lang.t("banner.badge_search_artists"), app.search_artists.len()),
-                SearchTab::Albums => (lang.t("banner.badge_search_albums"), app.search_albums.len()),
+                SearchTab::Tracks => (
+                    lang.t("banner.badge_search_tracks"),
+                    app.visible_tracks().len(),
+                ),
+                SearchTab::Artists => (
+                    lang.t("banner.badge_search_artists"),
+                    app.search_artists.len(),
+                ),
+                SearchTab::Albums => (
+                    lang.t("banner.badge_search_albums"),
+                    app.search_albums.len(),
+                ),
             };
             (
                 SPOTIFY_GREEN,
@@ -238,53 +293,55 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
 
     let total_dur = format_total_duration(app.active_playlist_total_secs());
 
-    if let Some(proto) = app.active_banner_cover() {
-        let img_rect = Rect {
-            x: cover_area.x,
-            y: cover_area.y,
-            width: cover_area.width.min(12),
-            height: cover_area.height.min(6),
-        };
-        frame.render_widget(Image::new(proto), img_rect);
-    } else {
-        let is_liked = app.detail_view.is_none()
-            && !app.is_search_mode()
-            && app.active_playlist().is_some_and(|p| p.is_liked_collection);
-        let effective_accent = dyn_accent.unwrap_or(if is_liked {
-            Color::Rgb(138, 108, 236)
+    if cover_w > 0 {
+        if let Some(proto) = app.active_banner_cover() {
+            let img_rect = Rect {
+                x: cover_area.x,
+                y: cover_area.y,
+                width: cover_area.width.min(12),
+                height: cover_area.height.min(6),
+            };
+            frame.render_widget(Image::new(proto), img_rect);
         } else {
-            accent
-        });
-        let (tile_bg, tile_border, tile_fg) = (
-            blend_rgb((18, 18, 18), effective_accent, 0.24),
-            blend_rgb((36, 36, 36), effective_accent, 0.65),
-            blend_rgb((255, 255, 255), effective_accent, 0.45),
-        );
-        let tile_rect = Rect {
-            x: cover_area.x,
-            y: cover_area.y,
-            width: cover_area.width.min(11),
-            height: cover_area.height.min(5),
-        };
-        let tile_block = Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(Style::new().fg(tile_border).bg(tile_bg))
-            .style(Style::new().bg(tile_bg));
-        let tile_inner = tile_block.inner(tile_rect);
-        frame.render_widget(tile_block, tile_rect);
-        if tile_inner.height >= 1 {
-            let icon_y = tile_inner.y + tile_inner.height / 2;
-            frame.render_widget(
-                Paragraph::new(Span::styled(icon, Style::new().fg(tile_fg).bold()))
-                    .alignment(Alignment::Center)
-                    .style(Style::new().bg(tile_bg)),
-                Rect {
-                    x: tile_inner.x,
-                    y: icon_y,
-                    width: tile_inner.width,
-                    height: 1,
-                },
+            let is_liked = app.detail_view.is_none()
+                && !app.is_search_mode()
+                && app.active_playlist().is_some_and(|p| p.is_liked_collection);
+            let effective_accent = dyn_accent.unwrap_or(if is_liked {
+                Color::Rgb(138, 108, 236)
+            } else {
+                accent
+            });
+            let (tile_bg, tile_border, tile_fg) = (
+                blend_rgb((18, 18, 18), effective_accent, 0.24),
+                blend_rgb((36, 36, 36), effective_accent, 0.65),
+                blend_rgb((255, 255, 255), effective_accent, 0.45),
             );
+            let tile_rect = Rect {
+                x: cover_area.x,
+                y: cover_area.y,
+                width: cover_area.width.min(11),
+                height: cover_area.height.min(5),
+            };
+            let tile_block = Block::bordered()
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(tile_border).bg(tile_bg))
+                .style(Style::new().bg(tile_bg));
+            let tile_inner = tile_block.inner(tile_rect);
+            frame.render_widget(tile_block, tile_rect);
+            if tile_inner.height >= 1 {
+                let icon_y = tile_inner.y + tile_inner.height / 2;
+                frame.render_widget(
+                    Paragraph::new(Span::styled(icon, Style::new().fg(tile_fg).bold()))
+                        .alignment(Alignment::Center)
+                        .style(Style::new().bg(tile_bg)),
+                    Rect {
+                        x: tile_inner.x,
+                        y: icon_y,
+                        width: tile_inner.width,
+                        height: 1,
+                    },
+                );
+            }
         }
     }
 
@@ -317,9 +374,7 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
         Line::from(Span::styled(badge, Style::new().fg(TEXT_PRIMARY).bold())),
         Line::from(Span::styled(
             title,
-            Style::new()
-                .fg(TEXT_PRIMARY)
-                .add_modifier(Modifier::BOLD),
+            Style::new().fg(TEXT_PRIMARY).add_modifier(Modifier::BOLD),
         )),
         Line::from(Span::styled(description, Style::new().fg(TEXT_SECONDARY))),
         Line::from(vec![
@@ -333,7 +388,10 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
             ),
         ]),
         Line::from(vec![
-            Span::styled(play_btn, Style::new().bg(SPOTIFY_GREEN).fg(BG_CANVAS).bold()),
+            Span::styled(
+                play_btn,
+                Style::new().bg(SPOTIFY_GREEN).fg(BG_CANVAS).bold(),
+            ),
             Span::raw("   "),
             Span::styled("♥", Style::new().fg(SPOTIFY_GREEN).bold()),
             Span::raw("   "),
@@ -348,4 +406,3 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
         meta_area,
     );
 }
-
