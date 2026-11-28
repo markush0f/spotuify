@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot.png" alt="Spotuify TUI Screenshot" width="900" />
+  <img src="assets/screenshot.jpg" alt="Spotuify TUI Screenshot" width="900" />
 </p>
 
 ---
