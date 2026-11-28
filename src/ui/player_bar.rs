@@ -484,7 +484,10 @@ pub(super) fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
         0
     };
     if !use_gfx_icons && right.width >= 20 {
-        right_spans.push(Span::styled("Vol ", Style::new().fg(TEXT_MUTED)));
+        right_spans.push(Span::styled(
+            app.t("player_bar.volume_label"),
+            Style::new().fg(TEXT_MUTED),
+        ));
     }
     if slider_w > 0 {
         let filled = ((effective_vol as usize) * slider_w + 50) / 100;

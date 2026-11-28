@@ -118,6 +118,8 @@ col_year = "Año"
 col_tracks = "Pistas"
 
 [now_playing]
+status_playing = "SONANDO"
+status_paused = "EN PAUSA"
 nothing_playing = "Sin reproducción"
 pick_a_track = "Elige una canción"
 up_next = "A continuación"
@@ -129,6 +131,7 @@ pick_track_enter = "Elige una pista y pulsa Enter"
 audio_muted = "Audio silenciado"
 playing_from = "Sonando en"
 paused_prefix = "En pausa ·"
+volume_label = "Vol "
 footer_wide = [
   ["␣", "Pausa"],
   ["n/p", "Pista"],

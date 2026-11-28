@@ -118,6 +118,8 @@ col_year = "Year"
 col_tracks = "Tracks"
 
 [now_playing]
+status_playing = "PLAYING"
+status_paused = "PAUSED"
 nothing_playing = "Nothing playing"
 pick_a_track = "Pick a track"
 up_next = "Up Next"
@@ -129,6 +131,7 @@ pick_track_enter = "Pick a track and press Enter"
 audio_muted = "Audio muted"
 playing_from = "Playing from"
 paused_prefix = "Paused ·"
+volume_label = "Vol "
 footer_wide = [
   ["␣", "Pause"],
   ["n/p", "Track"],

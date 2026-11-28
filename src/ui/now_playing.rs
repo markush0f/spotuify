@@ -62,9 +62,9 @@ pub(super) fn draw_now_playing_panel(frame: &mut Frame, area: Rect, app: &mut Ap
 
         if card_inner.width >= 6 && card_inner.height >= 3 {
             let (badge_dot, badge_label, badge_fg) = if app.is_playing {
-                ("● ", "PLAYING", accent)
+                ("● ", app.t("now_playing.status_playing"), accent)
             } else if app.playing_track().is_some() {
-                ("○ ", "PAUSED", TEXT_SECONDARY)
+                ("○ ", app.t("now_playing.status_paused"), TEXT_SECONDARY)
             } else {
                 ("○ ", "SPOTUIFY", TEXT_MUTED)
             };
