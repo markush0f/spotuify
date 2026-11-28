@@ -22,9 +22,9 @@ export const METRICS: MetricItem[] = [
   },
   {
     flag: '--graphics',
-    value: 'Truecolor',
-    label: 'Crisp Album Artwork',
-    detail: 'Auto-adapts to your terminal with sharp covers & icons',
+    value: 'Adaptive',
+    label: 'HD Art or Clean TUI',
+    detail: 'HD covers on Kitty/Sixel/iTerm2; cover-colored TUI everywhere else',
   },
   {
     flag: '--footprint',
@@ -51,8 +51,8 @@ export const FEATURES: FeatureItem[] = [
     description:
       'Unified top bar with live search, a library sidebar with real playlist covers, a Now Playing panel with an expanded 20-track Up Next queue, and a bottom player dock with vector transport controls.',
     highlights: [
-      'Automatic graphics detection for modern terminals',
-      'High-resolution album art with local cover caching',
+      'HD covers & vector icons on Kitty, Sixel, and iTerm2 terminals',
+      'Zero-pixelation text mode with dynamic cover-extracted accent colors',
       'Responsive layout that adapts to any terminal split',
     ],
     span: 'wide',

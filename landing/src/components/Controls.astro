@@ -67,21 +67,27 @@ import { KEYBOARD_SHORTCUTS, MOUSE_CONTROLS } from '../data/spotuify';
 
         <div class="rounded-md border border-border-subtle bg-panel p-5">
           <div class="border-b border-border-subtle pb-2 text-xs font-bold text-text-primary">
-            RECOMMENDED TERMINALS
+            DISPLAY MODES &amp; TERMINALS
           </div>
           <p class="mt-2.5 text-[11px] leading-relaxed text-text-secondary">
-            Works in any 24-bit truecolor terminal; these display the sharpest album artwork and
-            vector icons automatically:
+            <span class="font-semibold text-spotify">HD Graphics:</span> full-res album covers and
+            vector icons automatically on terminals with Kitty, Sixel, or iTerm2 graphics:
           </p>
-          <div class="mt-3.5 flex flex-wrap gap-2">
+          <div class="mt-2.5 flex flex-wrap gap-2">
             {
-              ['Kitty', 'Ghostty', 'WezTerm', 'Alacritty', 'Foot'].map((term) => (
+              ['Kitty', 'Ghostty', 'WezTerm', 'Konsole', 'Foot', 'iTerm2'].map((term) => (
                 <span class="rounded border border-border-strong bg-canvas px-2.5 py-1 text-[11px] text-text-primary">
                   {term}
                 </span>
               ))
             }
           </div>
+          <p class="mt-3.5 text-[11px] leading-relaxed text-text-secondary">
+            <span class="font-semibold text-text-primary">Clean Text Mode:</span> on text-only
+            terminals (Ptyxis, GNOME Terminal, Alacritty, SSH), Spotuify skips pixelated halfblocks
+            and switches to crisp Unicode controls, an animated waveform, and dynamic accent colors
+            sampled from each track&apos;s cover.
+          </p>
         </div>
       </div>
     </div>
