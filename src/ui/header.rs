@@ -329,6 +329,15 @@ pub(super) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
     let avail_w = right_end.saturating_sub(right.x);
     if avail_w >= 4 {
         let mut spans: Vec<Span> = Vec::new();
+        if let Some(ref ver) = app.update_available {
+            if avail_w >= 20 {
+                spans.push(Span::styled(
+                    format!(" ↑ v{ver} "),
+                    Style::new().bg(BG_CHIP).fg(SPOTIFY_GREEN).bold(),
+                ));
+                spans.push(Span::raw(" "));
+            }
+        }
         if app.demo_mode && avail_w >= 20 && !app.username.eq_ignore_ascii_case("demo") {
             spans.push(Span::styled(
                 " DEMO ",

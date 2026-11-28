@@ -13,6 +13,7 @@ mod player;
 mod player_icons;
 mod spotify_api;
 mod ui;
+mod update;
 
 use std::time::{Duration, Instant};
 
@@ -58,12 +59,19 @@ enum BackendEvent {
     SearchError(String),
     CoverLoaded { slot: CoverSlot, url: String, protocol: Protocol },
     CoverColor { url: String, color: ratatui::style::Color },
+    UpdateAvailable(String),
     Status(String),
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
+
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("spotuify {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
     let lang = Language::resolve(&args);
 
     if args.iter().any(|a| a == "--logout") {
@@ -108,6 +116,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Err(e) => {
                     let _ = tx.send(BackendEvent::Status(e));
                 }
+            }
+        });
+    }
+
+    // Non-blocking check for newer GitHub releases (cached 24h)
+    {
+        let tx = backend_tx.clone();
+        tokio::spawn(async move {
+            if let Some(ver) = update::check_for_update().await {
+                let _ = tx.send(BackendEvent::UpdateAvailable(ver));
             }
         });
     }
@@ -158,6 +176,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         protocol,
                     } => app.apply_cover(slot, url, protocol),
                     BackendEvent::CoverColor { url, color } => app.apply_cover_color(url, color),
+                    BackendEvent::UpdateAvailable(ver) => app.update_available = Some(ver),
                     BackendEvent::Status(msg) => app.set_status(msg),
                 }
             }

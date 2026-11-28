@@ -20,6 +20,7 @@ impl App {
             demo_mode: true,
             username: "Demo".to_string(),
             status_message: Some(lang.t("demo.status").to_string()),
+            update_available: None,
             focus: Focus::Tracks,
             playlists: vec![],
             tracks: vec![],

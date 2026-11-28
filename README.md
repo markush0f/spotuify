@@ -75,24 +75,45 @@ No `.env` file is required. On first run, `spotuify` opens a small local setup p
 
 ---
 
+## Install
+
+```bash
+./install.sh
+```
+
+Builds with `--profile dist` and installs `spotuify` plus the `spty` alias into `~/.local/bin` (override with `INSTALL_DIR=/usr/local/bin ./install.sh`).
+
+To update later:
+
+```bash
+git pull && ./install.sh
+```
+
+Spotuify also checks GitHub Releases in the background (cached 24h) and shows a subtle `↑ vX.Y.Z` badge in the header when a newer version is available.
+
+---
+
 ## Usage
 
 ```bash
 # Run with your Spotify account (opens OAuth on first run and caches the session)
-cargo run
+spotuify   # or: spty
+
+# Show installed version
+spotuify --version
 
 # Run in offline demo mode (no login or API required)
-cargo run -- --demo
+spotuify --demo
 
 # Run with a specific language (defaults to English: en | es)
-cargo run -- --lang es
-SPOTUIFY_LANG=es cargo run -- --demo
+spotuify --lang es
+SPOTUIFY_LANG=es spty --demo
 
 # Log out and clear cached session
-cargo run -- --logout
+spotuify --logout
 
-# Build an optimized release binary for distribution (thin LTO + strip)
-cargo build --profile dist
+# Or run from source without installing
+cargo run
 ```
 
 ---
