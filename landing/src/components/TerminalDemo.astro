@@ -7,36 +7,6 @@
   id="spotuify-live-terminal"
   class="relative w-full overflow-hidden rounded-lg border border-border-strong bg-canvas shadow-[0_24px_80px_rgba(0,0,0,0.92),0_0_70px_rgba(29,185,84,0.1)]"
 >
-  <!-- Terminal Window Chrome -->
-  <div class="flex items-center justify-between border-b border-border-subtle bg-[#0a0a0a] px-4 py-2">
-    <div class="flex items-center gap-2">
-      <span class="h-2.5 w-2.5 rounded-full bg-[#ff5f56]/85"></span>
-      <span class="h-2.5 w-2.5 rounded-full bg-[#ffbd2e]/85"></span>
-      <span class="h-2.5 w-2.5 rounded-full bg-[#27c93f]/85"></span>
-    </div>
-
-    <div class="flex items-center gap-2 font-mono text-[11px] text-text-muted">
-      <span data-term-dot class="h-2 w-2 rounded-full bg-yellow-400"></span>
-      <span>spotuify --demo</span>
-      <span class="hidden rounded bg-elevated px-1.5 py-0.5 text-[10px] text-text-secondary sm:inline">
-        Interactive Session · Truecolor
-      </span>
-    </div>
-
-    <div class="flex items-center gap-2">
-      <span data-term-status class="hidden font-mono text-[10px] text-text-muted sm:inline">
-        Connecting…
-      </span>
-      <button
-        type="button"
-        data-term-restart
-        class="rounded border border-border-strong bg-elevated px-2 py-0.5 font-mono text-[10px] text-text-secondary transition-colors hover:border-spotify/70 hover:text-text-primary"
-      >
-        Restart
-      </button>
-    </div>
-  </div>
-
   <!-- Live xterm.js Canvas -->
   <div class="relative bg-canvas p-2">
     <div
@@ -83,23 +53,9 @@
   const root = document.getElementById('spotuify-live-terminal');
   if (root) {
     const mount = root.querySelector<HTMLDivElement>('[data-term-mount]')!;
-    const statusEl = root.querySelector<HTMLSpanElement>('[data-term-status]')!;
-    const dotEl = root.querySelector<HTMLSpanElement>('[data-term-dot]')!;
-    const restartBtn = root.querySelector<HTMLButtonElement>('[data-term-restart]')!;
     const overlayEl = root.querySelector<HTMLDivElement>('[data-term-overlay]')!;
     const overlayMsg = root.querySelector<HTMLParagraphElement>('[data-term-overlay-msg]')!;
     const reconnectBtn = root.querySelector<HTMLButtonElement>('[data-term-reconnect]')!;
-
-    const setStatus = (state: 'connecting' | 'live' | 'closed', label: string) => {
-      statusEl.textContent = label;
-      dotEl.className = `h-2 w-2 rounded-full ${
-        state === 'live'
-          ? 'bg-spotify'
-          : state === 'connecting'
-            ? 'bg-yellow-400 animate-pulse'
-            : 'bg-text-muted'
-      }`;
-    };
 
     const showOverlay = (msg: string | null) => {
       if (!msg) {
@@ -162,7 +118,6 @@
       }
 
       showOverlay(null);
-      setStatus('connecting', 'Connecting…');
       term.reset();
       fitAddon.fit();
 
@@ -173,7 +128,6 @@
       ws = socket;
 
       socket.onopen = () => {
-        setStatus('live', `Live (${term.cols}×${term.rows})`);
         sendResize();
       };
 
@@ -186,13 +140,11 @@
       };
 
       socket.onerror = () => {
-        setStatus('closed', 'Offline');
         showOverlay('Unable to reach the live TUI demo server.');
       };
 
       socket.onclose = (ev) => {
         if (ws !== socket) return;
-        setStatus('closed', 'Disconnected');
         const reason = ev.reason ? `Session ended (${ev.reason}).` : 'Demo session ended.';
         showOverlay(reason);
       };
@@ -209,17 +161,12 @@
       resizeTimer = window.setTimeout(() => {
         fitAddon.fit();
         if (ws && ws.readyState === WebSocket.OPEN) {
-          setStatus('live', `Live (${term.cols}×${term.rows})`);
           sendResize();
         }
       }, 120);
     });
     ro.observe(mount);
 
-    restartBtn.addEventListener('click', () => {
-      connect();
-      term.focus();
-    });
     reconnectBtn.addEventListener('click', () => {
       connect();
       term.focus();
