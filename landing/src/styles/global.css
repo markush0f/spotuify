@@ -8,14 +8,14 @@
   --color-panel: #121212;
   --color-elevated: #1c1c1c;
   --color-surface: #222222;
-  --color-border-subtle: #2a2a2a;
-  --color-border-strong: #383838;
+  --color-border-subtle: #262626;
+  --color-border-strong: #3a3a3a;
   --color-spotify: #1db954;
   --color-spotify-bright: #1ed760;
   --color-spotify-dim: #163623;
   --color-text-primary: #ffffff;
-  --color-text-secondary: #b3b3b3;
-  --color-text-muted: #737373;
+  --color-text-secondary: #b8b8b8;
+  --color-text-muted: #7c7c7c;
 }
 
 @layer base {
@@ -25,6 +25,8 @@
     font-family: var(--font-mono);
     scroll-behavior: smooth;
     color-scheme: dark;
+    scrollbar-color: var(--color-border-strong) var(--color-canvas);
+    scrollbar-width: thin;
   }
 
   body {
@@ -38,12 +40,41 @@
     background-color: rgba(29, 185, 84, 0.35);
     color: #ffffff;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--color-spotify);
+    outline-offset: 2px;
+  }
+
+  a {
+    text-underline-offset: 4px;
+  }
+}
+
+/* Unified wide architectural frame across all sections */
+.page-shell {
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .page-shell {
+    padding-inline: 2.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page-shell {
+    padding-inline: 3.5rem;
+  }
 }
 
 /* Subtle terminal dot-matrix grid */
 .bg-pixel-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
-  background-size: 20px 20px;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 22px 22px;
 }
 
 /* Blinking terminal block cursor */

@@ -5,13 +5,13 @@
 
 <div
   id="spotuify-live-terminal"
-  class="relative w-full overflow-hidden rounded-lg border border-border-strong bg-canvas shadow-[0_24px_80px_rgba(0,0,0,0.92),0_0_70px_rgba(29,185,84,0.1)]"
+  class="relative w-full overflow-hidden rounded-lg border border-border-strong bg-canvas shadow-[0_24px_64px_rgba(0,0,0,0.85)]"
 >
   <!-- Live xterm.js Canvas -->
-  <div class="relative bg-canvas p-2">
+  <div class="relative bg-canvas p-2.5">
     <div
       data-term-mount
-      class="h-[480px] w-full overflow-hidden sm:h-[520px] lg:h-[540px]"
+      class="h-[500px] w-full overflow-hidden sm:h-[560px] lg:h-[600px]"
     ></div>
 
     <!-- Disconnected / Exited Overlay -->
@@ -70,7 +70,7 @@
 
     const term = new Terminal({
       fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-      fontSize: 11.5,
+      fontSize: 12.5,
       lineHeight: 1.0,
       cursorBlink: false,
       cursorStyle: 'bar',

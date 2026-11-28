@@ -1,70 +1,68 @@
 ---
 const stages = [
   {
-    step: '01',
-    title: 'Direct Native Streaming',
-    badge: 'VERY HIGH',
-    desc: 'Streams directly at Spotify Very High quality with gapless track transitions, automatic next-track preloading, and a local audio cache.',
+    step: "01",
+    title: "Direct Native Streaming",
+    badge: "VERY HIGH",
+    desc: "Streams directly at Spotify Very High quality with gapless track transitions, automatic next-track preloading, and a local audio cache.",
   },
   {
-    step: '02',
-    title: 'ReplayGain Normalisation',
-    badge: 'REPLAYGAIN',
-    desc: 'Pure ReplayGain capped at track peak — consistent volume across albums with no limiter, no pumping, and zero clipping.',
+    step: "02",
+    title: "ReplayGain Normalisation",
+    badge: "REPLAYGAIN",
+    desc: "Pure ReplayGain capped at track peak — consistent volume across albums with no limiter, no pumping, and zero clipping.",
   },
   {
-    step: '03',
-    title: 'Studio-Grade Output',
-    badge: '32-BIT FLOAT',
-    desc: 'Pipes 32-bit float PCM straight to PipeWire (quality 14, 100 ms latency) or PulseAudio with optional bit-perfect 44.1 kHz and auto recovery.',
+    step: "03",
+    title: "Studio-Grade Output",
+    badge: "32-BIT FLOAT",
+    desc: "Pipes 32-bit float PCM straight to PipeWire (quality 14, 100 ms latency) or PulseAudio with optional bit-perfect 44.1 kHz and auto recovery.",
   },
   {
-    step: '04',
-    title: 'Zero Extra Daemons',
-    badge: 'ALL-IN-ONE',
-    desc: 'No background players, browser tabs, or Connect bridges to configure. Launch Spotuify and hit Enter to listen.',
+    step: "04",
+    title: "Zero Extra Daemons",
+    badge: "ALL-IN-ONE",
+    desc: "No background players, browser tabs, or Connect bridges to configure. Launch Spotuify and hit Enter to listen.",
   },
 ];
 ---
 
-<section id="audio" class="border-t border-border-subtle bg-[#060606] py-20 sm:py-24">
-  <div class="mx-auto max-w-6xl px-4 sm:px-6">
-    <div class="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
-      <div class="max-w-2xl">
-        <p class="text-xs font-semibold text-spotify">
-          <span class="text-text-muted">$</span> spotuify --audio-info
-        </p>
-        <h2 class="mt-3 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
+<section
+  id="audio"
+  class="border-t border-border-subtle bg-[#060606] py-24 sm:py-28"
+>
+  <div class="page-shell">
+    <div class="grid grid-cols-1 items-end gap-6 lg:grid-cols-12">
+      <div class="lg:col-span-7">
+        <h2 class="text-balance text-3xl font-bold tracking-[-0.025em] text-text-primary sm:text-4xl lg:text-[2.5rem] lg:leading-[1.12]">
           Clean signal in. Studio-grade audio out.
         </h2>
-        <p class="mt-3 text-sm leading-relaxed text-text-secondary">
-          Built-in playback from end to end — gapless, normalized, and tuned for clean music
-          listening straight out of your terminal.
+      </div>
+      <div class="lg:col-span-5">
+        <p class="max-w-[52ch] text-base leading-relaxed text-text-secondary">
+          Built-in playback from end to end — gapless, normalized, and tuned for
+          clean music listening straight out of your terminal.
         </p>
       </div>
-
-      <div class="rounded border border-border-strong bg-panel px-3.5 py-2 text-[11px] text-text-secondary">
-        <span class="text-spotify">[OK]</span> stream: 320 kbps · output: 32-bit float · quality: 14 · latency: 100 ms
-      </div>
     </div>
 
-    <div class="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-      {
-        stages.map((s) => (
-          <div class="flex flex-col justify-between rounded-md border border-border-subtle bg-panel p-5">
-            <div>
-              <div class="flex items-center justify-between border-b border-border-subtle/80 pb-2 text-[10px]">
-                <span class="font-bold text-text-muted">STAGE_{s.step}</span>
-                <span class="rounded bg-spotify-dim px-1.5 py-0.5 font-semibold text-spotify">
-                  {s.badge}
-                </span>
-              </div>
-              <h3 class="mt-4 text-sm font-bold text-text-primary">{s.title}</h3>
-              <p class="mt-2 text-xs leading-relaxed text-text-secondary">{s.desc}</p>
-            </div>
+    <ol class="mt-12 grid grid-cols-1 divide-y divide-border-subtle border-y border-border-subtle lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+      {stages.map((s) => (
+        <li class="flex flex-col py-8 lg:px-8 first:lg:pl-0 last:lg:pr-0">
+          <div class="flex items-center justify-between gap-3 text-xs">
+            <span class="font-bold text-text-muted tabular-nums">{s.step}</span>
+            <span class="rounded bg-spotify-dim px-2 py-0.5 font-semibold text-spotify">
+              {s.badge}
+            </span>
           </div>
-        ))
-      }
-    </div>
+          <h3 class="mt-5 text-lg font-bold tracking-tight text-text-primary sm:text-xl">
+            {s.title}
+          </h3>
+          <p class="mt-3 text-sm leading-relaxed text-text-secondary">
+            {s.desc}
+          </p>
+        </li>
+      ))}
+    </ol>
   </div>
 </section>

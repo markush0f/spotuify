@@ -1,51 +1,75 @@
 ---
 import { FEATURES } from '../data/spotuify';
+
+const [leadFeature, ...restFeatures] = FEATURES;
 ---
 
-<section id="features" class="border-t border-border-subtle py-20 sm:py-24">
-  <div class="mx-auto max-w-6xl px-4 sm:px-6">
-    <div class="max-w-2xl">
-      <p class="text-xs font-semibold text-spotify">
-        <span class="text-text-muted">$</span> spotuify --features
-      </p>
-      <h2 class="mt-3 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
-        Everything you expect from Spotify, built for the command line.
-      </h2>
-      <p class="mt-3 text-sm leading-relaxed text-text-secondary">
-        Designed to feel instantaneous, sharp, and completely at home alongside your editor,
-        multiplexer, and daily terminal workflow.
-      </p>
-    </div>
+<section id="features" class="border-t border-border-subtle py-24 sm:py-28">
+  <div class="page-shell">
+    <div class="grid grid-cols-1 gap-12 lg:grid-cols-[minmax(300px,0.36fr)_1fr] lg:gap-16">
+      <!-- Left Rail: Sticky Section Anchor -->
+      <div class="lg:sticky lg:top-28 lg:self-start">
+        <h2 class="text-balance text-3xl font-bold tracking-[-0.025em] text-text-primary sm:text-4xl lg:text-[2.5rem] lg:leading-[1.12]">
+          Everything you expect from Spotify, built for the command line.
+        </h2>
+        <p class="mt-5 max-w-[42ch] text-base leading-relaxed text-text-secondary">
+          Designed to feel instantaneous, sharp, and completely at home alongside your editor,
+          multiplexer, and daily terminal workflow.
+        </p>
+      </div>
 
-    <div class="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-      {
-        FEATURES.map((feat) => (
-          <article
-            class:list={[
-              'flex flex-col justify-between rounded-md border border-border-subtle bg-panel p-5 transition-colors hover:border-spotify/60',
-              feat.span === 'wide' ? 'lg:col-span-2' : '',
-            ]}
-          >
-            <div>
-              <div class="flex items-center justify-between border-b border-border-subtle/80 pb-2.5 text-[11px]">
-                <span class="font-bold text-spotify">[{feat.code}] {feat.tag}</span>
-                <span class="text-text-muted">───</span>
-              </div>
-              <h3 class="mt-4 text-base font-bold tracking-tight text-text-primary">{feat.title}</h3>
-              <p class="mt-2 text-xs leading-relaxed text-text-secondary">{feat.description}</p>
-            </div>
+      <!-- Right Column: Lead Feature + 2-Column Editorial Grid -->
+      <div>
+        {leadFeature && (
+          <article class="rounded-lg border border-border-subtle bg-panel p-7 sm:p-9">
+            <span class="text-xs font-semibold uppercase tracking-[0.12em] text-spotify">
+              {leadFeature.tag}
+            </span>
+            <h3 class="mt-3 text-2xl font-bold tracking-tight text-text-primary sm:text-[1.65rem]">
+              {leadFeature.title}
+            </h3>
+            <p class="mt-3 max-w-[66ch] text-base leading-relaxed text-text-secondary">
+              {leadFeature.description}
+            </p>
 
-            <ul class="mt-5 space-y-1.5 border-t border-border-subtle/70 pt-3.5">
-              {feat.highlights.map((item) => (
-                <li class="flex items-start gap-2 text-[11px] text-text-secondary">
-                  <span class="text-spotify">&gt;</span>
+            <ul class="mt-6 grid grid-cols-1 gap-3 border-t border-border-subtle pt-6 sm:grid-cols-3 sm:gap-6">
+              {leadFeature.highlights.map((item) => (
+                <li class="flex items-start gap-2.5 text-sm leading-relaxed text-text-secondary">
+                  <span class="mt-0.5 text-spotify">&gt;</span>
                   <span>{item}</span>
                 </li>
               ))}
             </ul>
           </article>
-        ))
-      }
+        )}
+
+        <div class="mt-10 grid grid-cols-1 gap-x-12 gap-y-12 border-t border-border-subtle pt-10 md:grid-cols-2">
+          {restFeatures.map((feat) => (
+            <article class="flex flex-col justify-between">
+              <div>
+                <span class="text-xs font-semibold uppercase tracking-[0.12em] text-spotify">
+                  {feat.tag}
+                </span>
+                <h3 class="mt-2.5 text-xl font-bold tracking-tight text-text-primary">
+                  {feat.title}
+                </h3>
+                <p class="mt-3 text-sm leading-relaxed text-text-secondary sm:text-base">
+                  {feat.description}
+                </p>
+              </div>
+
+              <ul class="mt-6 space-y-2 border-t border-border-subtle/70 pt-4">
+                {feat.highlights.map((item) => (
+                  <li class="flex items-start gap-2.5 text-sm text-text-secondary">
+                    <span class="text-spotify">&gt;</span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      </div>
     </div>
   </div>
 </section>

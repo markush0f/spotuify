@@ -2,87 +2,89 @@
 import { KEYBOARD_SHORTCUTS, MOUSE_CONTROLS } from '../data/spotuify';
 ---
 
-<section id="controls" class="border-t border-border-subtle py-20 sm:py-24">
-  <div class="mx-auto max-w-6xl px-4 sm:px-6">
-    <div class="max-w-2xl">
-      <p class="text-xs font-semibold text-spotify">
-        <span class="text-text-muted">$</span> man spotuify
-      </p>
-      <h2 class="mt-3 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
-        Keyboard-first. Mouse-ready.
-      </h2>
-      <p class="mt-3 text-sm leading-relaxed text-text-secondary">
-        Fly through playlists and search results with Vim-style keybindings, or click, drag, and
-        scroll anywhere inside the terminal window.
-      </p>
+<section id="controls" class="border-t border-border-subtle py-24 sm:py-28">
+  <div class="page-shell">
+    <div class="grid grid-cols-1 items-end gap-6 lg:grid-cols-12">
+      <div class="lg:col-span-7">
+        <h2 class="text-balance text-3xl font-bold tracking-[-0.025em] text-text-primary sm:text-4xl lg:text-[2.5rem] lg:leading-[1.12]">
+          Keyboard-first. Mouse-ready.
+        </h2>
+      </div>
+      <div class="lg:col-span-5">
+        <p class="max-w-[52ch] text-base leading-relaxed text-text-secondary">
+          Fly through playlists and search results with Vim-style keybindings, or click, drag, and
+          scroll anywhere inside the terminal window.
+        </p>
+      </div>
     </div>
 
-    <div class="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <!-- Keyboard shortcuts table -->
-      <div class="rounded-md border border-border-subtle bg-panel p-5 lg:col-span-7">
-        <div class="mb-4 flex items-center justify-between border-b border-border-subtle pb-2.5 text-xs">
-          <h3 class="font-bold text-text-primary">KEYBINDINGS</h3>
-          <span class="text-[11px] text-text-muted">vim + arrows</span>
+    <div class="mt-12 grid grid-cols-1 gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+      <!-- Left: Keybindings Reference Table -->
+      <div>
+        <div class="flex items-center justify-between border-b border-border-strong pb-3">
+          <h3 class="text-sm font-bold uppercase tracking-[0.1em] text-text-primary">
+            Keybindings
+          </h3>
+          <span class="text-xs text-text-muted">vim + arrows</span>
         </div>
 
-        <div class="divide-y divide-border-subtle/60">
-          {
-            KEYBOARD_SHORTCUTS.map((item) => (
-              <div class="flex items-center justify-between gap-4 py-2">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  {item.keys.map((k) => (
-                    <kbd class="inline-flex min-w-[26px] items-center justify-center rounded border border-border-strong bg-canvas px-2 py-0.5 text-[11px] font-semibold text-spotify">
-                      {k}
-                    </kbd>
-                  ))}
-                </div>
-                <span class="text-right text-[11px] text-text-secondary">{item.action}</span>
+        <div class="divide-y divide-border-subtle/70">
+          {KEYBOARD_SHORTCUTS.map((item) => (
+            <div class="flex items-center justify-between gap-6 py-3">
+              <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+                {item.keys.map((k) => (
+                  <kbd class="inline-flex min-w-[30px] items-center justify-center rounded border border-border-strong bg-panel px-2.5 py-1 text-xs font-semibold text-spotify">
+                    {k}
+                  </kbd>
+                ))}
               </div>
-            ))
-          }
+              <span class="text-right text-sm text-text-secondary">{item.action}</span>
+            </div>
+          ))}
         </div>
       </div>
 
-      <!-- Mouse interactions & supported terminals -->
-      <div class="flex flex-col gap-5 lg:col-span-5">
-        <div class="rounded-md border border-border-subtle bg-panel p-5">
-          <div class="mb-4 flex items-center justify-between border-b border-border-subtle pb-2.5 text-xs">
-            <h3 class="font-bold text-text-primary">MOUSE SUPPORT</h3>
-            <span class="text-[11px] text-spotify">click · drag · wheel</span>
+      <!-- Right: Mouse Interactions & Display Modes -->
+      <div class="flex flex-col gap-10">
+        <div>
+          <div class="flex items-center justify-between border-b border-border-strong pb-3">
+            <h3 class="text-sm font-bold uppercase tracking-[0.1em] text-text-primary">
+              Mouse Support
+            </h3>
+            <span class="text-xs text-spotify">click · drag · wheel</span>
           </div>
 
-          <div class="space-y-3">
-            {
-              MOUSE_CONTROLS.map((m) => (
-                <div class="rounded border border-border-subtle/80 bg-canvas/70 p-3.5">
-                  <div class="text-xs font-semibold text-text-primary">
-                    <span class="text-spotify">&gt;</span> {m.zone}
-                  </div>
-                  <p class="mt-1 text-[11px] leading-relaxed text-text-secondary">{m.detail}</p>
-                </div>
-              ))
-            }
-          </div>
+          <dl class="divide-y divide-border-subtle/70">
+            {MOUSE_CONTROLS.map((m) => (
+              <div class="py-4">
+                <dt class="text-sm font-semibold text-text-primary">
+                  <span class="mr-1.5 text-spotify">&gt;</span>
+                  {m.zone}
+                </dt>
+                <dd class="mt-1.5 text-sm leading-relaxed text-text-secondary">
+                  {m.detail}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
-        <div class="rounded-md border border-border-subtle bg-panel p-5">
-          <div class="border-b border-border-subtle pb-2 text-xs font-bold text-text-primary">
-            DISPLAY MODES &amp; TERMINALS
-          </div>
-          <p class="mt-2.5 text-[11px] leading-relaxed text-text-secondary">
+        <div class="rounded-lg border border-border-subtle bg-panel p-6 sm:p-7">
+          <h3 class="text-sm font-bold uppercase tracking-[0.1em] text-text-primary">
+            Display Modes &amp; Terminals
+          </h3>
+          <p class="mt-3 text-sm leading-relaxed text-text-secondary">
             <span class="font-semibold text-spotify">HD Graphics:</span> full-res album covers and
             vector icons automatically on terminals with Kitty, Sixel, or iTerm2 graphics:
           </p>
-          <div class="mt-2.5 flex flex-wrap gap-2">
-            {
-              ['Kitty', 'Ghostty', 'WezTerm', 'Konsole', 'Foot', 'iTerm2'].map((term) => (
-                <span class="rounded border border-border-strong bg-canvas px-2.5 py-1 text-[11px] text-text-primary">
-                  {term}
-                </span>
-              ))
-            }
+          <div class="mt-3.5 flex flex-wrap gap-2">
+            {['Kitty', 'Ghostty', 'WezTerm', 'Konsole', 'Foot', 'iTerm2'].map((term) => (
+              <span class="rounded border border-border-strong bg-canvas px-3 py-1 text-xs text-text-primary">
+                {term}
+              </span>
+            ))}
           </div>
-          <p class="mt-3.5 text-[11px] leading-relaxed text-text-secondary">
+          <p class="mt-5 border-t border-border-subtle pt-4 text-sm leading-relaxed text-text-secondary">
             <span class="font-semibold text-text-primary">Clean Text Mode:</span> on text-only
             terminals (Ptyxis, GNOME Terminal, Alacritty, SSH), Spotuify skips pixelated halfblocks
             and switches to crisp Unicode controls, an animated waveform, and dynamic accent colors
