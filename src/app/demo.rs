@@ -8,7 +8,7 @@ use ratatui::widgets::TableState;
 use crate::i18n::Language;
 
 use super::{
-    AlbumItem, App, ArtistItem, Focus, Playlist, SearchTab, Track, UiHitMap, SPOTIFY_GREEN,
+    AlbumItem, App, ArtistItem, Focus, Playlist, SPOTIFY_GREEN, SearchTab, Track, UiHitMap,
 };
 
 impl App {

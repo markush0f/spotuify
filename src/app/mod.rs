@@ -73,7 +73,6 @@ pub struct DetailView {
     pub loading: bool,
 }
 
-
 #[derive(Clone, Debug)]
 pub struct Track {
     pub id: usize,
@@ -266,7 +265,6 @@ impl App {
         }
     }
 
-
     pub fn t<'a>(&self, key: &'a str) -> &'a str {
         self.lang.t(key)
     }
@@ -331,7 +329,6 @@ impl App {
         }
         self.clamp_track_selection();
     }
-
 
     pub fn set_status(&mut self, msg: impl Into<String>) {
         self.status_message = Some(msg.into());
@@ -465,7 +462,9 @@ impl App {
         let mut out = Vec::new();
         if let Some(url) = self.desired_banner_cover_url() {
             if !self.banner_covers.contains_key(&url)
-                && self.requested_covers.insert((CoverSlot::Banner, url.clone()))
+                && self
+                    .requested_covers
+                    .insert((CoverSlot::Banner, url.clone()))
             {
                 out.push((CoverSlot::Banner, url));
             }
@@ -560,9 +559,7 @@ impl App {
     }
 
     pub fn next_track_spotify_id(&self) -> Option<String> {
-        self.upcoming_tracks()
-            .first()
-            .map(|t| t.spotify_id.clone())
+        self.upcoming_tracks().first().map(|t| t.spotify_id.clone())
     }
 
     fn active_playback_ids(&self) -> Vec<usize> {
@@ -624,10 +621,12 @@ impl App {
         if p.is_liked_collection {
             self.tf("library.liked_count", &[("count", &count_s)])
         } else {
-            self.tf("library.playlist_subtitle", &[("count", &count_s), ("owner", &p.owner)])
+            self.tf(
+                "library.playlist_subtitle",
+                &[("count", &count_s), ("owner", &p.owner)],
+            )
         }
     }
-
 
     pub fn next_track(&mut self) {
         let ids = if let Some(ref search_ids) = self.search_results_ids {
@@ -705,7 +704,8 @@ impl App {
                 let spotify_id = t.spotify_id.clone();
                 self.elapsed_secs = 0.0;
                 self.is_playing = true;
-                self.pending_actions.push(AppAction::PlayTrack { spotify_id });
+                self.pending_actions
+                    .push(AppAction::PlayTrack { spotify_id });
             }
         } else {
             self.next_track();
@@ -747,7 +747,6 @@ impl App {
         }
     }
 
-
     fn toggle_play_pause(&mut self) {
         if self.playing_track_id.is_some() {
             self.is_playing = !self.is_playing;
@@ -776,7 +775,8 @@ impl App {
         if !self.demo_mode {
             self.status_message = Some(self.tf("library.playing", &[("title", &title)]));
         }
-        self.pending_actions.push(AppAction::PlayTrack { spotify_id });
+        self.pending_actions
+            .push(AppAction::PlayTrack { spotify_id });
     }
 
     fn toggle_like_track_id(&mut self, track_id: usize) {
@@ -822,7 +822,6 @@ impl App {
         self.pending_actions
             .push(AppAction::SeekMs((self.elapsed_secs * 1000.0) as u32));
     }
-
 
     fn set_volume_level(&mut self, volume: u8) {
         self.muted = false;

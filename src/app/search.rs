@@ -3,7 +3,9 @@
 
 use std::collections::HashSet;
 
-use super::{AlbumItem, App, AppAction, ArtistItem, DetailKind, DetailView, Focus, SearchTab, Track};
+use super::{
+    AlbumItem, App, AppAction, ArtistItem, DetailKind, DetailView, Focus, SearchTab, Track,
+};
 
 impl App {
     pub fn apply_search_results(&mut self, query: String, offset: u32, incoming: Vec<Track>) {
@@ -32,8 +34,13 @@ impl App {
 
         self.search_next_offset = offset.saturating_add(30);
         self.search_has_more = fetched >= 10 && self.search_next_offset < 1000;
-        let total = self.search_results_ids.as_ref().map(|v| v.len()).unwrap_or(0);
-        self.status_message = Some(self.tf("search.results_count", &[("total", &total.to_string())]));
+        let total = self
+            .search_results_ids
+            .as_ref()
+            .map(|v| v.len())
+            .unwrap_or(0);
+        self.status_message =
+            Some(self.tf("search.results_count", &[("total", &total.to_string())]));
     }
 
     pub fn on_search_error(&mut self, msg: String) {
@@ -57,7 +64,11 @@ impl App {
             self.selected_result_row = 0;
         } else {
             for a in incoming {
-                if !self.search_artists.iter().any(|x| x.spotify_id == a.spotify_id) {
+                if !self
+                    .search_artists
+                    .iter()
+                    .any(|x| x.spotify_id == a.spotify_id)
+                {
                     self.search_artists.push(a);
                 }
             }
@@ -81,7 +92,11 @@ impl App {
             self.selected_result_row = 0;
         } else {
             for a in incoming {
-                if !self.search_albums.iter().any(|x| x.spotify_id == a.spotify_id) {
+                if !self
+                    .search_albums
+                    .iter()
+                    .any(|x| x.spotify_id == a.spotify_id)
+                {
                     self.search_albums.push(a);
                 }
             }
@@ -115,7 +130,11 @@ impl App {
         }
     }
 
-    pub fn apply_artist_details(&mut self, incoming_tracks: Vec<Track>, incoming_albums: Vec<AlbumItem>) {
+    pub fn apply_artist_details(
+        &mut self,
+        incoming_tracks: Vec<Track>,
+        incoming_albums: Vec<AlbumItem>,
+    ) {
         let mut ids = Vec::with_capacity(incoming_tracks.len());
         for t in incoming_tracks {
             ids.push(self.upsert_track(t));
@@ -152,7 +171,9 @@ impl App {
     }
 
     pub fn showing_albums_list(&self) -> bool {
-        (self.detail_view.is_none() && self.is_search_mode() && self.search_tab == SearchTab::Albums)
+        (self.detail_view.is_none()
+            && self.is_search_mode()
+            && self.search_tab == SearchTab::Albums)
             || (self
                 .detail_view
                 .as_ref()
@@ -198,7 +219,6 @@ impl App {
             }
         }
     }
-
 
     pub fn open_artist(&mut self, idx: usize) {
         let Some(artist) = self.search_artists.get(idx).cloned() else {
@@ -307,7 +327,6 @@ impl App {
             cover_url: album.cover_url,
         });
     }
-
 
     pub(super) fn clear_search(&mut self) {
         self.search_query.clear();
@@ -433,5 +452,4 @@ impl App {
             }
         }
     }
-
 }

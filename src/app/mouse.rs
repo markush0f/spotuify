@@ -6,7 +6,7 @@
 use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
 
 use super::hit_map::rect_contains;
-use super::{wrap_step, App, AppAction, Focus, UiHitMap};
+use super::{App, AppAction, Focus, UiHitMap, wrap_step};
 
 impl App {
     pub fn on_mouse(&mut self, mouse: MouseEvent) {

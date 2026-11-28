@@ -190,7 +190,8 @@ impl App {
                                 as usize;
                             self.selected_track_row = next;
                         } else {
-                            self.selected_track_row = wrap_step(self.selected_track_row, delta, len);
+                            self.selected_track_row =
+                                wrap_step(self.selected_track_row, delta, len);
                         }
                         self.maybe_load_more_search();
                     }
@@ -215,7 +216,8 @@ impl App {
                 let lang = self.lang;
                 if let Some(p) = self.playlists.get(self.active_playlist) {
                     if !p.tracks_loaded && !self.demo_mode {
-                        self.status_message = Some(lang.tf("library.loading", &[("name", &p.name)]));
+                        self.status_message =
+                            Some(lang.tf("library.loading", &[("name", &p.name)]));
                         self.pending_actions.push(AppAction::LoadPlaylist {
                             playlist_idx: self.active_playlist,
                             spotify_id: p.spotify_id.clone(),
@@ -243,9 +245,11 @@ impl App {
                     self.elapsed_secs = 0.0;
                     self.is_playing = true;
                     if !self.demo_mode {
-                        self.status_message = Some(self.tf("library.playing", &[("title", &title)]));
+                        self.status_message =
+                            Some(self.tf("library.playing", &[("title", &title)]));
                     }
-                    self.pending_actions.push(AppAction::PlayTrack { spotify_id });
+                    self.pending_actions
+                        .push(AppAction::PlayTrack { spotify_id });
                 }
             }
             Focus::Search => {}
@@ -271,5 +275,4 @@ impl App {
             self.clamp_track_selection();
         }
     }
-
 }
