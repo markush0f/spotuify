@@ -23,6 +23,33 @@
     --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   }
   * { box-sizing: border-box; }
+  html {
+    scrollbar-color: #3a3a3a transparent;
+    scrollbar-width: thin;
+  }
+  *::-webkit-scrollbar { width: 5px; height: 2px; }
+  *::-webkit-scrollbar-button,
+  *::-webkit-scrollbar-button:single-button { display: none; width: 0; height: 0; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background-color: #3a3a3a;
+    background-image: linear-gradient(var(--spotify), var(--spotify));
+    background-repeat: no-repeat;
+    background-size: 1px 100%;
+    background-position: left center;
+  }
+  *::-webkit-scrollbar-thumb:horizontal {
+    background-color: var(--spotify);
+    background-image: none;
+  }
+  pre, code, .uri-row code { scrollbar-width: none; }
+  *::-webkit-scrollbar-thumb:hover,
+  *::-webkit-scrollbar-thumb:active {
+    background-color: var(--spotify);
+    background-image: none;
+  }
+  *::-webkit-scrollbar-corner { background: var(--bg); }
   body {
     margin: 0;
     min-height: 100vh;

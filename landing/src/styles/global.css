@@ -26,7 +26,7 @@
     scroll-behavior: smooth;
     scroll-padding-top: calc(4.5rem + env(safe-area-inset-top));
     color-scheme: dark;
-    scrollbar-color: var(--color-border-strong) var(--color-canvas);
+    scrollbar-color: #3a3a3a transparent;
     scrollbar-width: thin;
   }
 
@@ -99,4 +99,77 @@
     min-height: 44px;
     min-width: 44px;
   }
+}
+
+/* Vertical stays a narrow pill. Horizontal is a 2px hairline, no arrow buttons. */
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 2px;
+}
+
+*::-webkit-scrollbar-button,
+*::-webkit-scrollbar-button:single-button,
+*::-webkit-scrollbar-button:start:decrement,
+*::-webkit-scrollbar-button:end:increment {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 0;
+  border-radius: 999px;
+  background-color: #3a3a3a;
+  background-image: linear-gradient(#1db954, #1db954);
+  background-repeat: no-repeat;
+  background-size: 1px 100%;
+  background-position: left center;
+}
+
+*::-webkit-scrollbar-thumb:horizontal {
+  background-color: #1db954;
+  background-image: none;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:active {
+  background-color: #1db954;
+  background-image: none;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Native horizontal bar stays hidden. The 2px rail below replaces it. */
+pre,
+code,
+.overflow-x-auto {
+  scrollbar-width: none;
+}
+
+pre::-webkit-scrollbar,
+code::-webkit-scrollbar,
+.overflow-x-auto::-webkit-scrollbar {
+  height: 0;
+}
+
+.h-rail {
+  height: 2px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: #1c1c1c;
+}
+
+.h-rail > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #1db954;
 }

@@ -129,7 +129,8 @@ const pipewireConf = `context.properties = {
         <div class="mt-8 overflow-hidden rounded-lg border border-border-strong bg-canvas">
           <div class="flex items-center justify-between gap-4 border-b border-border-subtle px-4 py-2.5">
             <span class="min-w-0 truncate text-xs text-text-muted">
-              optional: bit-perfect 44.1 kHz (~/.config/pipewire/pipewire.conf.d/10-spotuify-rates.conf)
+              optional: bit-perfect 44.1 kHz
+              (~/.config/pipewire/pipewire.conf.d/10-spotuify-rates.conf)
             </span>
             <button
               type="button"
@@ -139,7 +140,10 @@ const pipewireConf = `context.properties = {
               <span data-copy-label>copy</span>
             </button>
           </div>
-          <pre class="overflow-x-auto p-4 text-sm leading-relaxed text-text-primary"><code>{pipewireConf}</code></pre>
+          <div class="px-4 pb-3">
+            <pre data-h-scroll class="overflow-x-auto text-sm leading-relaxed text-text-primary"><code>{pipewireConf}</code></pre>
+            <div class="h-rail" hidden><span></span></div>
+          </div>
         </div>
 
         <div class="mt-8 border-t border-border-subtle pt-6">
@@ -171,9 +175,18 @@ const pipewireConf = `context.properties = {
         <!-- Terminal Title Bar -->
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-panel px-4 py-3">
           <div class="flex items-center gap-2">
-            <span class="h-2.5 w-2.5 rounded-full bg-[#3a3a3a]" aria-hidden="true"></span>
-            <span class="h-2.5 w-2.5 rounded-full bg-[#3a3a3a]" aria-hidden="true"></span>
-            <span class="h-2.5 w-2.5 rounded-full bg-spotify/80" aria-hidden="true"></span>
+            <span
+              class="h-2.5 w-2.5 rounded-full bg-[#3a3a3a]"
+              aria-hidden="true"
+            ></span>
+            <span
+              class="h-2.5 w-2.5 rounded-full bg-[#3a3a3a]"
+              aria-hidden="true"
+            ></span>
+            <span
+              class="h-2.5 w-2.5 rounded-full bg-spotify/80"
+              aria-hidden="true"
+            ></span>
             <span class="ml-2 text-xs text-text-muted">~/spotuify — bash</span>
           </div>
 
@@ -219,10 +232,13 @@ const pipewireConf = `context.properties = {
             <div class="px-4 py-4 transition-colors hover:bg-panel/70 sm:px-5">
               <div class="text-xs text-text-muted">{item.label}</div>
               <div class="mt-2 flex min-w-0 items-center gap-3">
-                <code class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-sm font-medium text-text-primary">
-                  <span class="mr-2 text-spotify select-none">$</span>
-                  {item.cmd}
-                </code>
+                <div class="min-w-0 flex-1">
+                  <code data-h-scroll class="block overflow-x-auto whitespace-nowrap text-sm font-medium text-text-primary">
+                    <span class="mr-2 text-spotify select-none">$</span>
+                    {item.cmd}
+                  </code>
+                  <div class="h-rail" hidden><span></span></div>
+                </div>
                 <button
                   type="button"
                   data-copy={item.cmd}
@@ -248,10 +264,13 @@ const pipewireConf = `context.properties = {
             <div class="px-4 py-4 transition-colors hover:bg-panel/70 sm:px-5">
               <div class="text-xs text-text-muted">{item.label}</div>
               <div class="mt-2 flex min-w-0 items-center gap-3">
-                <code class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-sm font-medium text-text-primary">
-                  <span class="mr-2 text-spotify select-none">$</span>
-                  {item.cmd}
-                </code>
+                <div class="min-w-0 flex-1">
+                  <code data-h-scroll class="block overflow-x-auto whitespace-nowrap text-sm font-medium text-text-primary">
+                    <span class="mr-2 text-spotify select-none">$</span>
+                    {item.cmd}
+                  </code>
+                  <div class="h-rail" hidden><span></span></div>
+                </div>
                 <button
                   type="button"
                   data-copy={item.cmd}
@@ -280,28 +299,53 @@ const pipewireConf = `context.properties = {
 </section>
 
 <script>
-  document.querySelectorAll<HTMLElement>('[data-terminal-tabs]').forEach((root) => {
-    const tabs = root.querySelectorAll<HTMLButtonElement>('[data-tab]');
-    const panels = root.querySelectorAll<HTMLElement>('[data-panel]');
+  document
+    .querySelectorAll<HTMLElement>("[data-terminal-tabs]")
+    .forEach((root) => {
+      const tabs = root.querySelectorAll<HTMLButtonElement>("[data-tab]");
+      const panels = root.querySelectorAll<HTMLElement>("[data-panel]");
 
-    const activate = (target: string) => {
+      const activate = (target: string) => {
+        tabs.forEach((t) => {
+          const active = t.dataset.tab === target;
+          t.setAttribute("aria-selected", String(active));
+          t.classList.toggle("bg-spotify", active);
+          t.classList.toggle("font-bold", active);
+          t.classList.toggle("text-black", active);
+          t.classList.toggle("text-text-secondary", !active);
+        });
+        panels.forEach((p) => {
+          p.hidden = p.dataset.panel !== target;
+        });
+      };
+
       tabs.forEach((t) => {
-        const active = t.dataset.tab === target;
-        t.setAttribute('aria-selected', String(active));
-        t.classList.toggle('bg-spotify', active);
-        t.classList.toggle('font-bold', active);
-        t.classList.toggle('text-black', active);
-        t.classList.toggle('text-text-secondary', !active);
-      });
-      panels.forEach((p) => {
-        p.hidden = p.dataset.panel !== target;
-      });
-    };
-
-    tabs.forEach((t) => {
-      t.addEventListener('click', () => {
-        if (t.dataset.tab) activate(t.dataset.tab);
+        t.addEventListener("click", () => {
+          if (t.dataset.tab) activate(t.dataset.tab);
+        });
       });
     });
+
+  document.querySelectorAll<HTMLElement>("[data-h-scroll]").forEach((scroller) => {
+    const rail = scroller.nextElementSibling;
+    const thumb = rail?.querySelector("span");
+    if (!rail || !thumb || !rail.classList.contains("h-rail")) return;
+
+    const update = () => {
+      const max = scroller.scrollWidth - scroller.clientWidth;
+      if (max <= 1) {
+        rail.hidden = true;
+        return;
+      }
+      rail.hidden = false;
+      const width = Math.max((scroller.clientWidth / scroller.scrollWidth) * 100, 12);
+      const left = (scroller.scrollLeft / max) * (100 - width);
+      thumb.style.width = `${width}%`;
+      thumb.style.marginLeft = `${left}%`;
+    };
+
+    scroller.addEventListener("scroll", update, { passive: true });
+    new ResizeObserver(update).observe(scroller);
+    update();
   });
 </script>
