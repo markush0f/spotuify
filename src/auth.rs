@@ -404,8 +404,17 @@ fn parse_save_client_id(target: &str) -> Option<String> {
     None
 }
 
-fn render_setup_html(redirect_uri: &str, lang: Language, error: Option<&str>) -> String {
+const SETUP_HTML_TEMPLATE: &str = include_str!("../assets/setup.html");
+const LOGO_PNG: &[u8] = include_bytes!("../logo.png");
+
+fn render_setup_html(
+    redirect_uri: &str,
+    lang: Language,
+    error: Option<&str>,
+    client_id: Option<&str>,
+) -> String {
     let uri = escape_html(redirect_uri);
+    let cid_value = client_id.map(escape_html).unwrap_or_default();
     let error_html = match error {
         Some(msg) => format!(
             "<div class='err'>{}</div>",
@@ -413,75 +422,26 @@ fn render_setup_html(redirect_uri: &str, lang: Language, error: Option<&str>) ->
         ),
         None => String::new(),
     };
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>{title}</title>
-<style>
-  :root {{ color-scheme: dark; }}
-  body {{ margin:0; min-height:100vh; display:grid; place-items:center; background:#121212; color:#eaeaea; font-family:system-ui,-apple-system,sans-serif; padding:24px; }}
-  .card {{ width:100%; max-width:520px; background:#181818; border:1px solid #2a2a2a; border-radius:14px; padding:28px; box-shadow:0 18px 48px rgba(0,0,0,.45); }}
-  h1 {{ margin:0 0 6px; font-size:1.5rem; color:#1DB954; }}
-  .sub {{ margin:0 0 22px; color:#b3b3b3; font-size:.95rem; }}
-  ol {{ margin:0 0 20px; padding-left:20px; display:grid; gap:14px; }}
-  li {{ line-height:1.45; }}
-  a.btn-link {{ display:inline-block; margin-top:8px; padding:8px 14px; border-radius:999px; background:#242424; color:#fff; text-decoration:none; border:1px solid #383838; font-size:.9rem; }}
-  a.btn-link:hover {{ border-color:#1DB954; }}
-  .uri-row {{ display:flex; gap:8px; margin-top:8px; }}
-  .uri-row code {{ flex:1; background:#111; border:1px solid #2f2f2f; border-radius:8px; padding:9px 12px; font-size:.9rem; color:#1DB954; overflow-x:auto; }}
-  .uri-row button {{ background:#2a2a2a; color:#fff; border:1px solid #3a3a3a; border-radius:8px; padding:0 14px; cursor:pointer; font-weight:600; }}
-  .uri-row button:hover {{ border-color:#1DB954; }}
-  input {{ width:100%; box-sizing:border-box; margin-top:8px; padding:11px 12px; border-radius:8px; border:1px solid #3a3a3a; background:#111; color:#fff; font-family:ui-monospace,monospace; font-size:.95rem; }}
-  input:focus {{ outline:none; border-color:#1DB954; }}
-  .submit {{ width:100%; margin-top:16px; padding:12px; border:0; border-radius:999px; background:#1DB954; color:#000; font-weight:700; font-size:.98rem; cursor:pointer; }}
-  .submit:hover {{ background:#1ed760; }}
-  .err {{ margin:0 0 16px; padding:10px 12px; border-radius:8px; background:#3a1818; border:1px solid #7f2a2a; color:#ffb4b4; font-size:.9rem; }}
-</style>
-</head>
-<body>
-  <main class="card">
-    <h1>{title}</h1>
-    <p class="sub">{subtitle}</p>
-    {error_html}
-    <form method="GET" action="/save">
-      <ol>
-        <li>
-          <div>{step1}</div>
-          <a class="btn-link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">{open_dash} &#8599;</a>
-        </li>
-        <li>
-          <div>{step2}</div>
-          <div class="uri-row">
-            <code id="uri">{uri}</code>
-            <button type="button" id="copyBtn" onclick="navigator.clipboard.writeText(document.getElementById('uri').textContent).then(()=>{{this.textContent='{copied}';setTimeout(()=>this.textContent='{copy}',1500);}})">{copy}</button>
-          </div>
-        </li>
-        <li>
-          <label for="cid">{step3}</label>
-          <input id="cid" name="client_id" type="text" required minlength="32" maxlength="32" pattern="[0-9a-fA-F]{{32}}" autocomplete="off" spellcheck="false" placeholder="{placeholder}" />
-        </li>
-      </ol>
-      <button class="submit" type="submit">{submit}</button>
-    </form>
-  </main>
-</body>
-</html>"#,
-        title = escape_html(lang.t("cli.setup_title")),
-        subtitle = escape_html(lang.t("cli.setup_subtitle")),
-        error_html = error_html,
-        step1 = escape_html(lang.t("cli.setup_step1")),
-        open_dash = escape_html(lang.t("cli.setup_open_dashboard")),
-        step2 = escape_html(lang.t("cli.setup_step2")),
-        uri = uri,
-        copy = escape_html(lang.t("cli.setup_copy")),
-        copied = escape_html(lang.t("cli.setup_copied")),
-        step3 = escape_html(lang.t("cli.setup_step3")),
-        placeholder = escape_html(lang.t("cli.setup_placeholder")),
-        submit = escape_html(lang.t("cli.setup_submit")),
-    )
+    let replacements = [
+        ("{{title}}", escape_html(lang.t("cli.setup_title"))),
+        ("{{subtitle}}", escape_html(lang.t("cli.setup_subtitle"))),
+        ("{{error_html}}", error_html),
+        ("{{step1}}", escape_html(lang.t("cli.setup_step1"))),
+        ("{{open_dash}}", escape_html(lang.t("cli.setup_open_dashboard"))),
+        ("{{step2}}", escape_html(lang.t("cli.setup_step2"))),
+        ("{{uri}}", uri),
+        ("{{copy}}", escape_html(lang.t("cli.setup_copy"))),
+        ("{{copied}}", escape_html(lang.t("cli.setup_copied"))),
+        ("{{step3}}", escape_html(lang.t("cli.setup_step3"))),
+        ("{{client_id}}", cid_value),
+        ("{{placeholder}}", escape_html(lang.t("cli.setup_placeholder"))),
+        ("{{submit}}", escape_html(lang.t("cli.setup_submit"))),
+    ];
+    let mut html = SETUP_HTML_TEMPLATE.to_string();
+    for (key, value) in replacements {
+        html = html.replace(key, &value);
+    }
+    html
 }
 
 fn render_saved_html(lang: Language) -> String {
@@ -494,18 +454,28 @@ fn render_saved_html(lang: Language) -> String {
     )
 }
 
+fn write_http_bytes(
+    stream: &mut impl Write,
+    status: &str,
+    content_type: &str,
+    body: &[u8],
+) {
+    let header = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(body);
+    let _ = stream.flush();
+}
+
 fn write_http_response(
     stream: &mut impl Write,
     status: &str,
     content_type: &str,
     body: &str,
 ) {
-    let resp = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    let _ = stream.write_all(resp.as_bytes());
-    let _ = stream.flush();
+    write_http_bytes(stream, status, content_type, body.as_bytes());
 }
 
 fn setup_client_id_via_browser(
@@ -556,26 +526,29 @@ fn setup_client_id_via_browser(
             continue;
         }
 
-        if target == "/favicon.ico" {
-            write_http_response(&mut stream, "404 Not Found", "text/plain", "");
+        if target == "/logo.png" || target == "/favicon.ico" {
+            write_http_bytes(&mut stream, "200 OK", "image/png", LOGO_PNG);
             continue;
         }
 
         if target.starts_with("/save") {
-            if let Some(cid) = parse_save_client_id(target) {
-                if looks_like_client_id(&cid) {
-                    save_client_id(&cid).map_err(|e| e.to_string())?;
-                    let html = render_saved_html(lang);
-                    write_http_response(
-                        &mut stream,
-                        "200 OK",
-                        "text/html; charset=utf-8",
-                        &html,
-                    );
-                    return Ok(cid);
-                }
+            let parsed = parse_save_client_id(target);
+            if let Some(cid) = parsed.as_deref().filter(|c| looks_like_client_id(c)) {
+                let html = render_saved_html(lang);
+                write_http_response(
+                    &mut stream,
+                    "200 OK",
+                    "text/html; charset=utf-8",
+                    &html,
+                );
+                return Ok(cid.to_string());
             }
-            let html = render_setup_html(redirect_uri, lang, Some(lang.t("cli.setup_invalid_id")));
+            let html = render_setup_html(
+                redirect_uri,
+                lang,
+                Some(lang.t("cli.setup_invalid_id")),
+                parsed.as_deref(),
+            );
             write_http_response(
                 &mut stream,
                 "400 Bad Request",
@@ -585,7 +558,7 @@ fn setup_client_id_via_browser(
             continue;
         }
 
-        let html = render_setup_html(redirect_uri, lang, None);
+        let html = render_setup_html(redirect_uri, lang, None, None);
         write_http_response(&mut stream, "200 OK", "text/html; charset=utf-8", &html);
     }
 
@@ -594,18 +567,22 @@ fn setup_client_id_via_browser(
 
 pub async fn authenticate(lang: Language) -> Result<AuthSession, Box<dyn std::error::Error>> {
     let redirect_uri = resolve_redirect_uri();
-    let web_client_id = match resolve_web_api_client_id() {
-        Some(id) => id,
+    let (web_client_id, from_setup) = match resolve_web_api_client_id() {
+        Some(id) => (id, false),
         None => {
             let uri = redirect_uri.clone();
-            tokio::task::spawn_blocking(move || setup_client_id_via_browser(&uri, lang))
+            let id = tokio::task::spawn_blocking(move || setup_client_id_via_browser(&uri, lang))
                 .await
                 .map_err(|e| format!("Setup task failed: {e}"))?
-                .map_err(|e| -> Box<dyn std::error::Error> { e })?
+                .map_err(|e| -> Box<dyn std::error::Error> { e })?;
+            (id, true)
         }
     };
 
     let access_token = obtain_web_api_token(&web_client_id, &redirect_uri, lang).await?;
+    if from_setup {
+        let _ = save_client_id(&web_client_id);
+    }
     let session = connect_audio_session(&web_client_id, &access_token, lang).await?;
 
     Ok(AuthSession {
@@ -643,10 +620,16 @@ mod tests {
 
     #[test]
     fn renders_setup_html_with_redirect_uri_and_error() {
-        let html = render_setup_html(DEFAULT_REDIRECT_URI, Language::Es, Some("bad <id>"));
+        let html = render_setup_html(
+            DEFAULT_REDIRECT_URI,
+            Language::Es,
+            Some("bad <id>"),
+            Some("0123456789abcdef0123456789abcdef"),
+        );
         assert!(html.contains(DEFAULT_REDIRECT_URI));
         assert!(html.contains("https://developer.spotify.com/dashboard"));
         assert!(html.contains("bad &lt;id&gt;"));
+        assert!(html.contains("value=\"0123456789abcdef0123456789abcdef\""));
     }
 
     #[cfg(unix)]
