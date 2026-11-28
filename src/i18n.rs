@@ -197,7 +197,7 @@ mod tests {
         assert_eq!(Language::from_code("fr"), None);
     }
 
-        #[test]
+    #[test]
     fn resolves_cli_over_env_and_defaults_to_english() {
         let bin = vec!["spotuify".to_string()];
         assert_eq!(Language::resolve_from(&bin, None), Language::En);
@@ -209,7 +209,10 @@ mod tests {
             "--lang".to_string(),
             "es".to_string(),
         ];
-        assert_eq!(Language::resolve_from(&flag_space, Some("en")), Language::Es);
+        assert_eq!(
+            Language::resolve_from(&flag_space, Some("en")),
+            Language::Es
+        );
 
         let flag_eq = vec!["spotuify".to_string(), "--lang=en".to_string()];
         assert_eq!(Language::resolve_from(&flag_eq, Some("es")), Language::En);

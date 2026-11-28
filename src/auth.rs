@@ -24,7 +24,6 @@ use crate::i18n::Language;
 const LIBRESPOT_CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
 const DEFAULT_REDIRECT_URI: &str = "http://127.0.0.1:8898/login";
 
-
 const WEB_API_SCOPES: &[&str] = &[
     "playlist-read-private",
     "playlist-read-collaborative",
@@ -94,7 +93,10 @@ fn ensure_private_dir(dir: &std::path::Path) -> Result<(), Box<dyn std::error::E
     Ok(())
 }
 
-fn write_private_file(path: &std::path::Path, content: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn write_private_file(
+    path: &std::path::Path,
+    content: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(parent) = path.parent() {
         ensure_private_dir(parent)?;
     }
@@ -206,10 +208,7 @@ fn load_stored_token() -> Option<StoredToken> {
     let raw = fs::read_to_string(token_path()).ok()?;
     let token: StoredToken = serde_json::from_str(&raw).ok()?;
     // Migrate legacy plaintext token into the OS keyring when available.
-    if keyring_entry()
-        .and_then(|e| e.set_password(&raw))
-        .is_ok()
-    {
+    if keyring_entry().and_then(|e| e.set_password(&raw)).is_ok() {
         let _ = fs::remove_file(token_path());
     }
     Some(token)
@@ -217,10 +216,7 @@ fn load_stored_token() -> Option<StoredToken> {
 
 fn save_stored_token(token: &StoredToken) -> Result<(), Box<dyn std::error::Error>> {
     let json = serde_json::to_string_pretty(token)?;
-    if keyring_entry()
-        .and_then(|e| e.set_password(&json))
-        .is_ok()
-    {
+    if keyring_entry().and_then(|e| e.set_password(&json)).is_ok() {
         let _ = fs::remove_file(token_path());
         return Ok(());
     }
@@ -245,7 +241,10 @@ async fn obtain_web_api_token(
             return Ok(stored.access_token);
         }
         if !stored.refresh_token.is_empty() {
-            if let Ok(refreshed) = oauth_client.refresh_token_async(&stored.refresh_token).await {
+            if let Ok(refreshed) = oauth_client
+                .refresh_token_async(&stored.refresh_token)
+                .await
+            {
                 let ttl = refreshed
                     .expires_at
                     .saturating_duration_since(std::time::Instant::now())
@@ -310,8 +309,12 @@ async fn connect_audio_session(
         web_access_token.to_string()
     } else {
         println!("{}", lang.t("cli.auth_authorizing_audio"));
-        let audio_oauth =
-            build_oauth_client(LIBRESPOT_CLIENT_ID, DEFAULT_REDIRECT_URI, AUDIO_SCOPES, lang)?;
+        let audio_oauth = build_oauth_client(
+            LIBRESPOT_CLIENT_ID,
+            DEFAULT_REDIRECT_URI,
+            AUDIO_SCOPES,
+            lang,
+        )?;
         audio_oauth.get_access_token_async().await?.access_token
     };
 
@@ -416,10 +419,7 @@ fn render_setup_html(
     let uri = escape_html(redirect_uri);
     let cid_value = client_id.map(escape_html).unwrap_or_default();
     let error_html = match error {
-        Some(msg) => format!(
-            "<div class='err'>{}</div>",
-            escape_html(msg)
-        ),
+        Some(msg) => format!("<div class='err'>{}</div>", escape_html(msg)),
         None => String::new(),
     };
     let replacements = [
@@ -427,14 +427,20 @@ fn render_setup_html(
         ("{{subtitle}}", escape_html(lang.t("cli.setup_subtitle"))),
         ("{{error_html}}", error_html),
         ("{{step1}}", escape_html(lang.t("cli.setup_step1"))),
-        ("{{open_dash}}", escape_html(lang.t("cli.setup_open_dashboard"))),
+        (
+            "{{open_dash}}",
+            escape_html(lang.t("cli.setup_open_dashboard")),
+        ),
         ("{{step2}}", escape_html(lang.t("cli.setup_step2"))),
         ("{{uri}}", uri),
         ("{{copy}}", escape_html(lang.t("cli.setup_copy"))),
         ("{{copied}}", escape_html(lang.t("cli.setup_copied"))),
         ("{{step3}}", escape_html(lang.t("cli.setup_step3"))),
         ("{{client_id}}", cid_value),
-        ("{{placeholder}}", escape_html(lang.t("cli.setup_placeholder"))),
+        (
+            "{{placeholder}}",
+            escape_html(lang.t("cli.setup_placeholder")),
+        ),
         ("{{submit}}", escape_html(lang.t("cli.setup_submit"))),
     ];
     let mut html = SETUP_HTML_TEMPLATE.to_string();
@@ -454,12 +460,7 @@ fn render_saved_html(lang: Language) -> String {
     )
 }
 
-fn write_http_bytes(
-    stream: &mut impl Write,
-    status: &str,
-    content_type: &str,
-    body: &[u8],
-) {
+fn write_http_bytes(stream: &mut impl Write, status: &str, content_type: &str, body: &[u8]) {
     let header = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
@@ -469,12 +470,7 @@ fn write_http_bytes(
     let _ = stream.flush();
 }
 
-fn write_http_response(
-    stream: &mut impl Write,
-    status: &str,
-    content_type: &str,
-    body: &str,
-) {
+fn write_http_response(stream: &mut impl Write, status: &str, content_type: &str, body: &str) {
     write_http_bytes(stream, status, content_type, body.as_bytes());
 }
 
@@ -535,12 +531,7 @@ fn setup_client_id_via_browser(
             let parsed = parse_save_client_id(target);
             if let Some(cid) = parsed.as_deref().filter(|c| looks_like_client_id(c)) {
                 let html = render_saved_html(lang);
-                write_http_response(
-                    &mut stream,
-                    "200 OK",
-                    "text/html; charset=utf-8",
-                    &html,
-                );
+                write_http_response(&mut stream, "200 OK", "text/html; charset=utf-8", &html);
                 return Ok(cid.to_string());
             }
             let html = render_setup_html(
@@ -636,10 +627,8 @@ mod tests {
     #[test]
     fn private_file_uses_owner_only_permissions() {
         use std::os::unix::fs::PermissionsExt;
-        let path = std::env::temp_dir().join(format!(
-            "spotuify_perm_test_{}.json",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("spotuify_perm_test_{}.json", std::process::id()));
         write_private_file(&path, "{\"ok\":true}").unwrap();
         let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         let _ = fs::remove_file(&path);

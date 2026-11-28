@@ -238,16 +238,19 @@ impl SpotifyApi {
             .bearer_auth(&self.access_token)
             .send()
             .await
-            .map_err(|e| self.lang.tf("errors.net_profile", &[("err", &e.to_string())]))?;
+            .map_err(|e| {
+                self.lang
+                    .tf("errors.net_profile", &[("err", &e.to_string())])
+            })?;
 
         if !resp.status().is_success() {
             return Err(format!("Spotify API /me: {}", resp.status()));
         }
 
-        let me: MeResponse = resp
-            .json()
-            .await
-            .map_err(|e| self.lang.tf("errors.parse_profile", &[("err", &e.to_string())]))?;
+        let me: MeResponse = resp.json().await.map_err(|e| {
+            self.lang
+                .tf("errors.parse_profile", &[("err", &e.to_string())])
+        })?;
 
         Ok(me.display_name.filter(|s| !s.is_empty()).unwrap_or(me.id))
     }
@@ -259,7 +262,10 @@ impl SpotifyApi {
             .bearer_auth(&self.access_token)
             .send()
             .await
-            .map_err(|e| self.lang.tf("errors.net_playlists", &[("err", &e.to_string())]))?;
+            .map_err(|e| {
+                self.lang
+                    .tf("errors.net_playlists", &[("err", &e.to_string())])
+            })?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -268,10 +274,10 @@ impl SpotifyApi {
             return Err(format!("Spotify API playlists ({status}): {snippet}"));
         }
 
-        let page: PlaylistsPage = resp
-            .json()
-            .await
-            .map_err(|e| self.lang.tf("errors.parse_playlists", &[("err", &e.to_string())]))?;
+        let page: PlaylistsPage = resp.json().await.map_err(|e| {
+            self.lang
+                .tf("errors.parse_playlists", &[("err", &e.to_string())])
+        })?;
 
         let accents = [
             SPOTIFY_GREEN,
@@ -297,11 +303,7 @@ impl SpotifyApi {
         }];
 
         for (i, p) in page.items.into_iter().flatten().enumerate() {
-            let desc = p
-                .description
-                .unwrap_or_default()
-                .trim()
-                .to_string();
+            let desc = p.description.unwrap_or_default().trim().to_string();
             let cover_url = pick_cover_url(&p.images);
             playlists.push(Playlist {
                 spotify_id: p.id,
@@ -335,7 +337,10 @@ impl SpotifyApi {
             .bearer_auth(&self.access_token)
             .send()
             .await
-            .map_err(|e| self.lang.tf("errors.load_liked", &[("err", &e.to_string())]))?;
+            .map_err(|e| {
+                self.lang
+                    .tf("errors.load_liked", &[("err", &e.to_string())])
+            })?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -347,10 +352,10 @@ impl SpotifyApi {
             ));
         }
 
-        let page: SavedTracksPage = resp
-            .json()
-            .await
-            .map_err(|e| self.lang.tf("errors.parse_liked", &[("err", &e.to_string())]))?;
+        let page: SavedTracksPage = resp.json().await.map_err(|e| {
+            self.lang
+                .tf("errors.parse_liked", &[("err", &e.to_string())])
+        })?;
 
         let lang = self.lang;
         Ok(page
@@ -370,7 +375,10 @@ impl SpotifyApi {
             .bearer_auth(&self.access_token)
             .send()
             .await
-            .map_err(|e| self.lang.tf("errors.load_tracks", &[("err", &e.to_string())]))?;
+            .map_err(|e| {
+                self.lang
+                    .tf("errors.load_tracks", &[("err", &e.to_string())])
+            })?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -379,10 +387,10 @@ impl SpotifyApi {
             return Err(format!("Spotify API playlist items ({status}): {snippet}"));
         }
 
-        let page: PlaylistTracksPage = resp
-            .json()
-            .await
-            .map_err(|e| self.lang.tf("errors.parse_tracks", &[("err", &e.to_string())]))?;
+        let page: PlaylistTracksPage = resp.json().await.map_err(|e| {
+            self.lang
+                .tf("errors.parse_tracks", &[("err", &e.to_string())])
+        })?;
 
         let lang = self.lang;
         Ok(page
@@ -438,10 +446,10 @@ impl SpotifyApi {
             return Err(format!("Spotify API search ({status}): {snippet}"));
         }
 
-        let page: SearchResponse = resp
-            .json()
-            .await
-            .map_err(|e| self.lang.tf("errors.parse_search", &[("err", &e.to_string())]))?;
+        let page: SearchResponse = resp.json().await.map_err(|e| {
+            self.lang
+                .tf("errors.parse_search", &[("err", &e.to_string())])
+        })?;
 
         let lang = self.lang;
         Ok(page
@@ -487,7 +495,10 @@ impl SpotifyApi {
             .bearer_auth(&self.access_token)
             .send()
             .await
-            .map_err(|e| self.lang.tf("errors.search_artists", &[("err", &e.to_string())]))?;
+            .map_err(|e| {
+                self.lang
+                    .tf("errors.search_artists", &[("err", &e.to_string())])
+            })?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -496,10 +507,10 @@ impl SpotifyApi {
             return Err(format!("Spotify API artists ({status}): {snippet}"));
         }
 
-        let page: SearchArtistsResponse = resp
-            .json()
-            .await
-            .map_err(|e| self.lang.tf("errors.parse_artists", &[("err", &e.to_string())]))?;
+        let page: SearchArtistsResponse = resp.json().await.map_err(|e| {
+            self.lang
+                .tf("errors.parse_artists", &[("err", &e.to_string())])
+        })?;
 
         let artist_fallback = self.lang.t("library.artist_label");
         Ok(page
@@ -540,11 +551,7 @@ impl SpotifyApi {
         Ok(out)
     }
 
-    async fn search_albums_page(
-        &self,
-        query: &str,
-        offset: u32,
-    ) -> Result<Vec<AlbumItem>, String> {
+    async fn search_albums_page(&self, query: &str, offset: u32) -> Result<Vec<AlbumItem>, String> {
         let offset_str = offset.to_string();
         let resp = self
             .client
@@ -558,7 +565,10 @@ impl SpotifyApi {
             .bearer_auth(&self.access_token)
             .send()
             .await
-            .map_err(|e| self.lang.tf("errors.search_albums", &[("err", &e.to_string())]))?;
+            .map_err(|e| {
+                self.lang
+                    .tf("errors.search_albums", &[("err", &e.to_string())])
+            })?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -567,10 +577,10 @@ impl SpotifyApi {
             return Err(format!("Spotify API albums ({status}): {snippet}"));
         }
 
-        let page: SearchAlbumsResponse = resp
-            .json()
-            .await
-            .map_err(|e| self.lang.tf("errors.parse_albums", &[("err", &e.to_string())]))?;
+        let page: SearchAlbumsResponse = resp.json().await.map_err(|e| {
+            self.lang
+                .tf("errors.parse_albums", &[("err", &e.to_string())])
+        })?;
 
         let lang = self.lang;
         Ok(page
@@ -596,7 +606,10 @@ impl SpotifyApi {
             .bearer_auth(&self.access_token)
             .send()
             .await
-            .map_err(|e| self.lang.tf("errors.load_album", &[("err", &e.to_string())]))?;
+            .map_err(|e| {
+                self.lang
+                    .tf("errors.load_album", &[("err", &e.to_string())])
+            })?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -605,10 +618,10 @@ impl SpotifyApi {
             return Err(format!("Spotify API album tracks ({status}): {snippet}"));
         }
 
-        let page: AlbumTracksPage = resp
-            .json()
-            .await
-            .map_err(|e| self.lang.tf("errors.parse_album", &[("err", &e.to_string())]))?;
+        let page: AlbumTracksPage = resp.json().await.map_err(|e| {
+            self.lang
+                .tf("errors.parse_album", &[("err", &e.to_string())])
+        })?;
 
         let unknown = self.lang.t("library.unknown_artist");
         Ok(page
@@ -657,7 +670,9 @@ impl SpotifyApi {
         let tracks = tracks_res.unwrap_or_default();
         let albums = albums_res.unwrap_or_default();
         if tracks.is_empty() && albums.is_empty() {
-            return Err(self.lang.tf("errors.artist_empty", &[("artist", artist_name)]));
+            return Err(self
+                .lang
+                .tf("errors.artist_empty", &[("artist", artist_name)]));
         }
         Ok((tracks, albums))
     }
@@ -691,7 +706,10 @@ impl SpotifyApi {
             .bearer_auth(&self.access_token)
             .send()
             .await
-            .map_err(|e| self.lang.tf("errors.load_discography", &[("err", &e.to_string())]))?;
+            .map_err(|e| {
+                self.lang
+                    .tf("errors.load_discography", &[("err", &e.to_string())])
+            })?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -700,10 +718,10 @@ impl SpotifyApi {
             return Err(format!("Spotify API artist albums ({status}): {snippet}"));
         }
 
-        let page: ArtistAlbumsPage = resp
-            .json()
-            .await
-            .map_err(|e| self.lang.tf("errors.parse_discography", &[("err", &e.to_string())]))?;
+        let page: ArtistAlbumsPage = resp.json().await.map_err(|e| {
+            self.lang
+                .tf("errors.parse_discography", &[("err", &e.to_string())])
+        })?;
 
         let lang = self.lang;
         Ok(page
@@ -726,7 +744,10 @@ impl SpotifyApi {
             .bearer_auth(&self.access_token)
             .send()
             .await
-            .map_err(|e| self.lang.tf("errors.update_like", &[("err", &e.to_string())]))?;
+            .map_err(|e| {
+                self.lang
+                    .tf("errors.update_like", &[("err", &e.to_string())])
+            })?;
 
         if !resp.status().is_success() {
             return Err(format!("Spotify API like: {}", resp.status()));
@@ -758,10 +779,9 @@ impl SpotifyApi {
                     return Err(format!("Spotify API /tracks ({})", resp.status()));
                 }
 
-                let page: BatchTracksResponse = resp
-                    .json()
-                    .await
-                    .map_err(|e| lang.tf("errors.parse_batch_tracks", &[("err", &e.to_string())]))?;
+                let page: BatchTracksResponse = resp.json().await.map_err(|e| {
+                    lang.tf("errors.parse_batch_tracks", &[("err", &e.to_string())])
+                })?;
 
                 let tracks: Vec<Track> = page
                     .tracks
@@ -775,9 +795,10 @@ impl SpotifyApi {
 
         let mut chunks_out = Vec::new();
         for h in handles {
-            let res = h
-                .await
-                .map_err(|e| self.lang.tf("errors.batch_cancelled", &[("err", &e.to_string())]))??;
+            let res = h.await.map_err(|e| {
+                self.lang
+                    .tf("errors.batch_cancelled", &[("err", &e.to_string())])
+            })??;
             chunks_out.push(res);
         }
         chunks_out.sort_by_key(|(idx, _)| *idx);
@@ -811,10 +832,7 @@ pub async fn fetch_playlist_tracks_via_librespot(
         .collect();
 
     // Fast path: 1-2 parallel Web API batch requests (50 tracks each) instead of 100 individual calls
-    let track_ids: Vec<String> = track_uris
-        .iter()
-        .filter_map(|u| u.to_id().ok())
-        .collect();
+    let track_ids: Vec<String> = track_uris.iter().filter_map(|u| u.to_id().ok()).collect();
     if let Ok(tracks) = api.fetch_tracks_by_ids(&track_ids).await {
         if !tracks.is_empty() {
             return Ok(tracks);

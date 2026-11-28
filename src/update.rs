@@ -5,8 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-const RELEASES_API_URL: &str =
-    "https://api.github.com/repos/markush0f/spotuify/releases/latest";
+const RELEASES_API_URL: &str = "https://api.github.com/repos/markush0f/spotuify/releases/latest";
 const CACHE_TTL_SECS: u64 = 24 * 60 * 60;
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -22,7 +21,11 @@ struct GithubRelease {
 }
 
 fn cache_path() -> Option<PathBuf> {
-    Some(dirs::cache_dir()?.join("spotuify").join("update_check.json"))
+    Some(
+        dirs::cache_dir()?
+            .join("spotuify")
+            .join("update_check.json"),
+    )
 }
 
 fn now_unix_secs() -> u64 {

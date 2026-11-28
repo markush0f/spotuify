@@ -157,7 +157,11 @@ pub fn extract_accent_color(img: &DynamicImage) -> Option<Color> {
         b = (b * scale).min(255.0);
     }
 
-    Some(Color::Rgb(r.round() as u8, g.round() as u8, b.round() as u8))
+    Some(Color::Rgb(
+        r.round() as u8,
+        g.round() as u8,
+        b.round() as u8,
+    ))
 }
 
 pub fn extract_embedded_demo_color(url: &str) -> Option<Color> {
@@ -166,11 +170,7 @@ pub fn extract_embedded_demo_color(url: &str) -> Option<Color> {
     extract_accent_color(&dyn_img)
 }
 
-async fn load_cover_bytes(
-    client: &Client,
-    url: &str,
-    lang: Language,
-) -> Result<Vec<u8>, String> {
+async fn load_cover_bytes(client: &Client, url: &str, lang: Language) -> Result<Vec<u8>, String> {
     if let Some(embedded) = embedded_demo_cover(url) {
         return Ok(embedded.to_vec());
     }
@@ -184,7 +184,10 @@ async fn load_cover_bytes(
         .await
         .map_err(|e| lang.tf("errors.cover_download", &[("err", &e.to_string())]))?;
     if !resp.status().is_success() {
-        return Err(lang.tf("errors.cover_http", &[("status", &resp.status().to_string())]));
+        return Err(lang.tf(
+            "errors.cover_http",
+            &[("status", &resp.status().to_string())],
+        ));
     }
     let data = resp
         .bytes()
@@ -254,11 +257,8 @@ mod tests {
 
     #[test]
     fn extracts_dominant_color_and_blends() {
-        let img = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
-            8,
-            8,
-            image::Rgb([220, 40, 80]),
-        ));
+        let img =
+            DynamicImage::ImageRgb8(image::RgbImage::from_pixel(8, 8, image::Rgb([220, 40, 80])));
         assert_eq!(extract_accent_color(&img), Some(Color::Rgb(220, 40, 80)));
         assert_eq!(
             blend_rgb((0, 0, 0), Color::Rgb(200, 100, 50), 0.5),

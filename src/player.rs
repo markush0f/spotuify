@@ -13,9 +13,7 @@ use std::time::Duration;
 use librespot_core::session::Session;
 use librespot_core::spotify_uri::SpotifyUri;
 use librespot_playback::audio_backend::{Sink, SinkError, SinkResult};
-use librespot_playback::config::{
-    Bitrate, NormalisationMethod, NormalisationType, PlayerConfig,
-};
+use librespot_playback::config::{Bitrate, NormalisationMethod, NormalisationType, PlayerConfig};
 use librespot_playback::convert::Converter;
 use librespot_playback::decoder::AudioPacket;
 use librespot_playback::mixer::softmixer::SoftMixer;
@@ -64,12 +62,9 @@ impl SpotifyPlayer {
             normalisation_method: NormalisationMethod::Basic,
             ..PlayerConfig::default()
         };
-        let player = Player::new(
-            player_config,
-            session,
-            mixer.get_soft_volume(),
-            move || Box::new(PipeSink::new(sink_tx, lang)),
-        );
+        let player = Player::new(player_config, session, mixer.get_soft_volume(), move || {
+            Box::new(PipeSink::new(sink_tx, lang))
+        });
 
         let mut raw_events = player.get_player_event_channel();
         let retry_player = Arc::clone(&player);
@@ -114,7 +109,9 @@ impl SpotifyPlayer {
                                     p.load(track_id, true, 0);
                                 }
                             });
-                            Some(PlayerEvent::Status(lang.t("player.loading_track").to_string()))
+                            Some(PlayerEvent::Status(
+                                lang.t("player.loading_track").to_string(),
+                            ))
                         } else {
                             Some(PlayerEvent::Error(
                                 lang.t("player.track_unavailable").to_string(),
@@ -144,8 +141,10 @@ impl SpotifyPlayer {
     pub fn play_track(&mut self, spotify_id: &str) -> Result<(), String> {
         let uri_str = format!("spotify:track:{spotify_id}");
         let uri = SpotifyUri::from_uri(&uri_str).map_err(|e| {
-            self.lang
-                .tf("player.invalid_track_uri", &[("uri", &uri_str), ("err", &e.to_string())])
+            self.lang.tf(
+                "player.invalid_track_uri",
+                &[("uri", &uri_str), ("err", &e.to_string())],
+            )
         })?;
         self.play_generation.fetch_add(1, Ordering::Relaxed);
         self.last_preloaded_id = None;
@@ -272,7 +271,9 @@ impl PipeSink {
             (
                 "aplay",
                 SinkFormat::S16,
-                &["-q", "-f", "S16_LE", "-c", "2", "-r", "44100", "-t", "raw", "-"],
+                &[
+                    "-q", "-f", "S16_LE", "-c", "2", "-r", "44100", "-t", "raw", "-",
+                ],
             ),
         ];
 
@@ -299,10 +300,9 @@ impl PipeSink {
             let _ = self.event_tx.send(PlayerEvent::Error(e.clone()));
             SinkError::ConnectionRefused(e)
         })?;
-        let stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| SinkError::NotConnected(self.lang.t("player.stdin_unavailable").to_string()))?;
+        let stdin = child.stdin.take().ok_or_else(|| {
+            SinkError::NotConnected(self.lang.t("player.stdin_unavailable").to_string())
+        })?;
         let _ = self.event_tx.send(PlayerEvent::Status(self.lang.tf(
             "player.audio_active",
             &[("backend", name), ("format", format.label())],
@@ -353,7 +353,9 @@ impl Sink for PipeSink {
         let write_res = self
             .stdin
             .as_mut()
-            .ok_or_else(|| SinkError::NotConnected(self.lang.t("player.audio_sink_closed").to_string()))?
+            .ok_or_else(|| {
+                SinkError::NotConnected(self.lang.t("player.audio_sink_closed").to_string())
+            })?
             .write_all(&self.byte_buf);
 
         if write_res.is_err() {
@@ -362,7 +364,9 @@ impl Sink for PipeSink {
             self.ensure_started()?;
             self.stdin
                 .as_mut()
-                .ok_or_else(|| SinkError::NotConnected(self.lang.t("player.audio_sink_closed").to_string()))?
+                .ok_or_else(|| {
+                    SinkError::NotConnected(self.lang.t("player.audio_sink_closed").to_string())
+                })?
                 .write_all(&self.byte_buf)
                 .map_err(|e| {
                     let msg = self.lang.tf(
