@@ -57,12 +57,12 @@ Measured on Linux x86_64 during active 320 kbps streaming:
 
 ## Requirements
 
-- **Rust** (edition 2024 / recent toolchain).
 - **Spotify Premium account** (required by `librespot` and Spotify Development Mode).
 - **Linux audio**: `pw-cat` (PipeWire, recommended), `paplay` (PulseAudio), or `aplay` (ALSA).
 - Any 24-bit truecolor terminal:
   - **HD artwork & vector icons**: **Kitty**, **Ghostty**, **WezTerm**, **Konsole**, **Foot**, or **iTerm2**.
   - **Clean adaptive TUI (no pixelation)**: **Ptyxis**, **GNOME Terminal**, **Alacritty**, **Windows Terminal**, or over **SSH** (automatically uses Unicode UI + dynamic accent colors sampled from each track's cover).
+- *(Optional, only to build from source)*: **Rust** (edition 2024 / recent toolchain).
 
 ### Bit-perfect sample rate (optional)
 
@@ -91,19 +91,15 @@ No `.env` file is required. On first run, `spotuify` opens a small local setup p
 
 ## Install
 
-```bash
-./install.sh
-```
-
-Builds with `--profile dist` and installs `spotuify` plus the `spty` alias into `~/.local/bin` (override with `INSTALL_DIR=/usr/local/bin ./install.sh`).
-
-To update later:
+No Rust toolchain required — downloads the prebuilt Linux binary (`x86_64` / `aarch64`) from GitHub Releases and installs `spotuify` plus the `spty` alias into `~/.local/bin`:
 
 ```bash
-git pull && ./install.sh
+curl -fsSL https://raw.githubusercontent.com/markush0f/spotuify/master/install.sh | bash
 ```
 
-Spotuify also checks GitHub Releases in the background (cached 24h) and shows a subtle `↑ vX.Y.Z` badge in the header when a newer version is available.
+Override install location with `INSTALL_DIR=/usr/local/bin` or force a local source build with `SPOTUIFY_FROM_SOURCE=1 ./install.sh`.
+
+To update later, run the same command again. Spotuify also checks GitHub Releases in the background (cached 24h) and shows a subtle `↑ vX.Y.Z` badge in the header when a newer version is available.
 
 ---
 

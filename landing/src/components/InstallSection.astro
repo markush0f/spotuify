@@ -3,8 +3,8 @@ import { REPO_URL } from "../data/spotuify";
 
 const installCommands = [
   {
-    label: "# Clone and install spotuify + spty alias into ~/.local/bin",
-    cmd: "git clone https://github.com/markush0f/spotuify && cd spotuify && ./install.sh",
+    label: "# Install prebuilt binary + spty alias into ~/.local/bin (no Rust required)",
+    cmd: "curl -fsSL https://raw.githubusercontent.com/markush0f/spotuify/master/install.sh | bash",
   },
   {
     label: "# Launch Spotuify (or use the short alias: spty)",
@@ -15,8 +15,8 @@ const installCommands = [
     cmd: "spotuify --lang es",
   },
   {
-    label: "# Update to the latest version",
-    cmd: "git pull && ./install.sh",
+    label: "# Update to the latest release",
+    cmd: "curl -fsSL https://raw.githubusercontent.com/markush0f/spotuify/master/install.sh | bash",
   },
   {
     label: "# Log out and clear OS keyring & cached session",
@@ -80,7 +80,7 @@ const pipewireConf = `context.properties = {
           <li class="flex gap-3.5">
             <span class="font-bold text-spotify tabular-nums">1.</span>
             <span>
-              Clone{" "}
+              Run the one-line installer from{" "}
               <a
                 href={REPO_URL}
                 target="_blank"
@@ -89,12 +89,11 @@ const pipewireConf = `context.properties = {
               >
                 markush0f/spotuify
               </a>{" "}
-              and run{" "}
-              <code class="inline-block rounded bg-panel px-1.5 py-0.5 text-sm text-text-primary">./install.sh</code>{" "}
-              to install{" "}
+              to download the prebuilt{" "}
               <code class="inline-block rounded bg-panel px-1.5 py-0.5 text-sm text-spotify">spotuify</code>{" "}
-              and{" "}
-              <code class="inline-block rounded bg-panel px-1.5 py-0.5 text-sm text-spotify">spty</code>.
+              binary and{" "}
+              <code class="inline-block rounded bg-panel px-1.5 py-0.5 text-sm text-spotify">spty</code>{" "}
+              alias (no Rust required).
             </span>
           </li>
           <li class="flex gap-3.5">
@@ -161,7 +160,7 @@ const pipewireConf = `context.properties = {
               <span class="text-spotify">&gt;</span> 24-bit truecolor terminal
             </li>
             <li class="flex items-center gap-2.5">
-              <span class="text-spotify">&gt;</span> Rust toolchain to build
+              <span class="text-spotify">&gt;</span> Prebuilt Linux x86_64 / arm64
             </li>
           </ul>
         </div>
