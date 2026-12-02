@@ -241,21 +241,8 @@ impl App {
                     self.open_album(self.selected_result_row);
                     return;
                 }
-                let target = self
-                    .visible_tracks()
-                    .get(self.selected_track_row)
-                    .map(|t| (t.id, t.spotify_id.clone(), t.title.clone()));
-                if let Some((id, spotify_id, title)) = target {
-                    self.playing_track_id = Some(id);
-                    self.playing_playlist = self.active_playlist;
-                    self.elapsed_secs = 0.0;
-                    self.is_playing = true;
-                    if !self.demo_mode {
-                        self.status_message =
-                            Some(self.tf("library.playing", &[("title", &title)]));
-                    }
-                    self.pending_actions
-                        .push(AppAction::PlayTrack { spotify_id });
+                if let Some(id) = self.visible_tracks().get(self.selected_track_row).map(|t| t.id) {
+                    self.play_track_by_id(id, self.active_playlist);
                 }
             }
             Focus::Search => {}
