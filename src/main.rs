@@ -145,10 +145,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Non-blocking check for newer GitHub releases (cached 24h)
+    // Non-blocking check for newer GitHub releases (cached 24h) + disk cover cache pruning
     {
         let tx = backend_tx.clone();
         tokio::spawn(async move {
+            let _ = tokio::task::spawn_blocking(|| {
+                covers::prune_disk_cache(100 * 1024 * 1024);
+            })
+            .await;
             if let Some(ver) = update::check_for_update().await {
                 let _ = tx.send(BackendEvent::UpdateAvailable(ver));
             }

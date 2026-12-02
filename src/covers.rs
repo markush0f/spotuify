@@ -4,7 +4,8 @@
 //! so cover loads never stall the TUI render loop.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use image::DynamicImage;
 use ratatui::layout::Size;
@@ -38,6 +39,46 @@ impl CoverSlot {
 
 fn covers_cache_dir() -> PathBuf {
     config_dir().join("covers")
+}
+
+/// Removes the oldest cached `.img` files when the disk cover cache exceeds `max_bytes`.
+pub fn prune_disk_cache(max_bytes: u64) {
+    prune_dir_to_limit(&covers_cache_dir(), max_bytes);
+}
+
+fn prune_dir_to_limit(dir: &Path, max_bytes: u64) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<(PathBuf, u64, SystemTime)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let path = e.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("img") {
+                return None;
+            }
+            let meta = e.metadata().ok()?;
+            if !meta.is_file() {
+                return None;
+            }
+            let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            Some((path, meta.len(), modified))
+        })
+        .collect();
+
+    let mut total: u64 = files.iter().map(|(_, len, _)| *len).sum();
+    if total <= max_bytes {
+        return;
+    }
+    files.sort_by_key(|(_, _, modified)| *modified);
+    for (path, len, _) in files {
+        if total <= max_bytes {
+            break;
+        }
+        if fs::remove_file(&path).is_ok() {
+            total = total.saturating_sub(len);
+        }
+    }
 }
 
 fn url_cache_path(url: &str) -> PathBuf {
@@ -264,5 +305,22 @@ mod tests {
             blend_rgb((0, 0, 0), Color::Rgb(200, 100, 50), 0.5),
             Color::Rgb(100, 50, 25)
         );
+    }
+
+    #[test]
+    fn prunes_oldest_cover_files_over_limit() {
+        let dir = std::env::temp_dir().join(format!("spotuify_cover_prune_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.img");
+        let b = dir.join("b.img");
+        fs::write(&a, vec![0u8; 64]).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(15));
+        fs::write(&b, vec![1u8; 64]).unwrap();
+
+        prune_dir_to_limit(&dir, 80);
+        assert!(!a.exists());
+        assert!(b.exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

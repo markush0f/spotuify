@@ -335,20 +335,18 @@ impl App {
     }
 
     pub fn apply_cover(&mut self, slot: CoverSlot, url: String, protocol: Protocol) {
-        match slot {
-            CoverSlot::Banner => {
-                self.banner_covers.insert(url, protocol);
-            }
-            CoverSlot::NowPlaying => {
-                self.now_playing_covers.insert(url, protocol);
-            }
-            CoverSlot::SidebarThumb => {
-                self.sidebar_covers.insert(url, protocol);
-            }
-            CoverSlot::PlayerThumb => {
-                self.player_covers.insert(url, protocol);
-            }
+        const MAX_COVER_ENTRIES: usize = 64;
+        let map = match slot {
+            CoverSlot::Banner => &mut self.banner_covers,
+            CoverSlot::NowPlaying => &mut self.now_playing_covers,
+            CoverSlot::SidebarThumb => &mut self.sidebar_covers,
+            CoverSlot::PlayerThumb => &mut self.player_covers,
+        };
+        if map.len() >= MAX_COVER_ENTRIES && !map.contains_key(&url) {
+            map.clear();
+            self.requested_covers.retain(|(s, _)| *s != slot);
         }
+        map.insert(url, protocol);
     }
 
     pub fn sidebar_cover(&self, url: &str) -> Option<&Protocol> {
