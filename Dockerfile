@@ -4,6 +4,7 @@ WORKDIR /app
 
 COPY Cargo.toml Cargo.lock logo.png ./
 COPY assets ./assets
+COPY locales ./locales
 COPY src ./src
 
 RUN cargo build --profile dist --locked
