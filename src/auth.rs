@@ -9,6 +9,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use librespot_core::authentication::Credentials;
@@ -17,6 +18,7 @@ use librespot_core::config::SessionConfig;
 use librespot_core::session::Session;
 use librespot_oauth::OAuthClientBuilder;
 use serde::{Deserialize, Serialize};
+use tokio::sync::{Mutex, RwLock};
 
 use crate::i18n::Language;
 
@@ -43,7 +45,109 @@ struct StoredToken {
 
 pub struct AuthSession {
     pub session: Session,
-    pub access_token: String,
+    pub token_manager: TokenManager,
+}
+
+#[derive(Clone)]
+pub struct TokenManager {
+    inner: Arc<TokenManagerInner>,
+}
+
+struct TokenManagerInner {
+    client_id: String,
+    redirect_uri: String,
+    scopes: Vec<&'static str>,
+    lang: Language,
+    state: RwLock<StoredToken>,
+    refresh_lock: Mutex<()>,
+}
+
+impl TokenManager {
+    fn new(
+        client_id: String,
+        redirect_uri: String,
+        scopes: Vec<&'static str>,
+        lang: Language,
+        token: StoredToken,
+    ) -> Self {
+        Self {
+            inner: Arc::new(TokenManagerInner {
+                client_id,
+                redirect_uri,
+                scopes,
+                lang,
+                state: RwLock::new(token),
+                refresh_lock: Mutex::new(()),
+            }),
+        }
+    }
+
+    pub async fn valid_token(&self) -> Result<String, String> {
+        {
+            let current = self.inner.state.read().await;
+            if current.expires_at_unix > now_unix().saturating_add(120)
+                && !current.access_token.is_empty()
+            {
+                return Ok(current.access_token.clone());
+            }
+        }
+        self.refresh_if_needed(None).await
+    }
+
+    pub async fn force_refresh(&self, failed_token: &str) -> Result<String, String> {
+        self.refresh_if_needed(Some(failed_token)).await
+    }
+
+    async fn refresh_if_needed(&self, failed_token: Option<&str>) -> Result<String, String> {
+        let _guard = self.inner.refresh_lock.lock().await;
+        let current = self.inner.state.read().await.clone();
+        if let Some(ft) = failed_token {
+            if !current.access_token.is_empty() && current.access_token != ft {
+                return Ok(current.access_token);
+            }
+        } else if current.expires_at_unix > now_unix().saturating_add(120)
+            && !current.access_token.is_empty()
+        {
+            return Ok(current.access_token);
+        }
+
+        if current.refresh_token.is_empty() {
+            return Err(
+                "Spotify token expired without refresh token. Run `spotuify --logout`.".to_string(),
+            );
+        }
+
+        let oauth_client = build_oauth_client(
+            &self.inner.client_id,
+            &self.inner.redirect_uri,
+            &self.inner.scopes,
+            self.inner.lang,
+        )
+        .map_err(|e| format!("OAuth refresh client error: {e}"))?;
+
+        let refreshed = oauth_client
+            .refresh_token_async(&current.refresh_token)
+            .await
+            .map_err(|e| format!("Spotify token refresh failed: {e}"))?;
+
+        let ttl = refreshed
+            .expires_at
+            .saturating_duration_since(std::time::Instant::now())
+            .as_secs();
+        let next = StoredToken {
+            access_token: refreshed.access_token,
+            refresh_token: if refreshed.refresh_token.is_empty() {
+                current.refresh_token
+            } else {
+                refreshed.refresh_token
+            },
+            expires_at_unix: now_unix().saturating_add(ttl),
+        };
+        let _ = save_stored_token(&next);
+        let access_token = next.access_token.clone();
+        *self.inner.state.write().await = next;
+        Ok(access_token)
+    }
 }
 
 pub fn config_dir() -> PathBuf {
@@ -227,18 +331,15 @@ fn save_stored_token(token: &StoredToken) -> Result<(), Box<dyn std::error::Erro
 async fn obtain_web_api_token(
     client_id: &str,
     redirect_uri: &str,
+    scopes: &[&str],
     lang: Language,
-) -> Result<String, Box<dyn std::error::Error>> {
-    let mut scopes = WEB_API_SCOPES.to_vec();
-    if client_id == LIBRESPOT_CLIENT_ID {
-        scopes.push("streaming");
-    }
-    let oauth_client = build_oauth_client(client_id, redirect_uri, &scopes, lang)?;
+) -> Result<StoredToken, Box<dyn std::error::Error>> {
+    let oauth_client = build_oauth_client(client_id, redirect_uri, scopes, lang)?;
     let now = now_unix();
 
     if let Some(stored) = load_stored_token() {
         if stored.expires_at_unix > now.saturating_add(120) && !stored.access_token.is_empty() {
-            return Ok(stored.access_token);
+            return Ok(stored);
         }
         if !stored.refresh_token.is_empty() {
             if let Ok(refreshed) = oauth_client
@@ -250,7 +351,7 @@ async fn obtain_web_api_token(
                     .saturating_duration_since(std::time::Instant::now())
                     .as_secs();
                 let next = StoredToken {
-                    access_token: refreshed.access_token.clone(),
+                    access_token: refreshed.access_token,
                     refresh_token: if refreshed.refresh_token.is_empty() {
                         stored.refresh_token
                     } else {
@@ -259,7 +360,7 @@ async fn obtain_web_api_token(
                     expires_at_unix: now_unix().saturating_add(ttl),
                 };
                 let _ = save_stored_token(&next);
-                return Ok(next.access_token);
+                return Ok(next);
             }
         }
     }
@@ -271,12 +372,12 @@ async fn obtain_web_api_token(
         .saturating_duration_since(std::time::Instant::now())
         .as_secs();
     let stored = StoredToken {
-        access_token: token.access_token.clone(),
+        access_token: token.access_token,
         refresh_token: token.refresh_token,
         expires_at_unix: now_unix().saturating_add(ttl),
     };
     let _ = save_stored_token(&stored);
-    Ok(stored.access_token)
+    Ok(stored)
 }
 
 async fn connect_audio_session(
@@ -570,15 +671,21 @@ pub async fn authenticate(lang: Language) -> Result<AuthSession, Box<dyn std::er
         }
     };
 
-    let access_token = obtain_web_api_token(&web_client_id, &redirect_uri, lang).await?;
+    let mut scopes = WEB_API_SCOPES.to_vec();
+    if web_client_id == LIBRESPOT_CLIENT_ID {
+        scopes.push("streaming");
+    }
+    let stored_token = obtain_web_api_token(&web_client_id, &redirect_uri, &scopes, lang).await?;
     if from_setup {
         let _ = save_client_id(&web_client_id);
     }
-    let session = connect_audio_session(&web_client_id, &access_token, lang).await?;
+    let session = connect_audio_session(&web_client_id, &stored_token.access_token, lang).await?;
+    let token_manager =
+        TokenManager::new(web_client_id, redirect_uri, scopes, lang, stored_token);
 
     Ok(AuthSession {
         session,
-        access_token,
+        token_manager,
     })
 }
 
@@ -633,5 +740,22 @@ mod tests {
         let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         let _ = fs::remove_file(&path);
         assert_eq!(mode, 0o600);
+    }
+
+    #[tokio::test]
+    async fn token_manager_returns_fresh_token_and_errors_without_refresh_token() {
+        let mgr = TokenManager::new(
+            "0123456789abcdef0123456789abcdef".to_string(),
+            DEFAULT_REDIRECT_URI.to_string(),
+            WEB_API_SCOPES.to_vec(),
+            Language::En,
+            StoredToken {
+                access_token: "fresh_tok".to_string(),
+                refresh_token: String::new(),
+                expires_at_unix: now_unix().saturating_add(600),
+            },
+        );
+        assert_eq!(mgr.valid_token().await.unwrap(), "fresh_tok");
+        assert!(mgr.force_refresh("fresh_tok").await.is_err());
     }
 }

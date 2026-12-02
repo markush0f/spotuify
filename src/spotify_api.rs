@@ -18,6 +18,7 @@ use serde::Deserialize;
 use tokio::sync::Semaphore;
 
 use crate::app::{AlbumItem, ArtistItem, Playlist, SPOTIFY_GREEN, Track};
+use crate::auth::TokenManager;
 use crate::i18n::Language;
 
 const API_BASE: &str = "https://api.spotify.com/v1";
@@ -25,7 +26,7 @@ const API_BASE: &str = "https://api.spotify.com/v1";
 #[derive(Clone)]
 pub struct SpotifyApi {
     client: Client,
-    access_token: String,
+    token_manager: TokenManager,
     lang: Language,
 }
 
@@ -225,25 +226,39 @@ fn pick_cover_url(images: &[ApiImage]) -> Option<String> {
 }
 
 impl SpotifyApi {
-    pub fn new(access_token: String, lang: Language) -> Self {
+    pub fn new(token_manager: TokenManager, lang: Language) -> Self {
         Self {
             client: Client::new(),
-            access_token,
+            token_manager,
             lang,
         }
     }
 
-    pub async fn fetch_me(&self) -> Result<String, String> {
-        let resp = self
-            .client
-            .get(format!("{API_BASE}/me"))
-            .bearer_auth(&self.access_token)
+    async fn send_authed<F>(&self, err_key: &str, build: F) -> Result<reqwest::Response, String>
+    where
+        F: Fn(&Client, &str) -> reqwest::RequestBuilder,
+    {
+        let token = self.token_manager.valid_token().await?;
+        let resp = build(&self.client, &token)
             .send()
             .await
-            .map_err(|e| {
-                self.lang
-                    .tf("errors.net_profile", &[("err", &e.to_string())])
-            })?;
+            .map_err(|e| self.lang.tf(err_key, &[("err", &e.to_string())]))?;
+        if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+            let refreshed = self.token_manager.force_refresh(&token).await?;
+            return build(&self.client, &refreshed)
+                .send()
+                .await
+                .map_err(|e| self.lang.tf(err_key, &[("err", &e.to_string())]));
+        }
+        Ok(resp)
+    }
+
+    pub async fn fetch_me(&self) -> Result<String, String> {
+        let resp = self
+            .send_authed("errors.net_profile", |c, tok| {
+                c.get(format!("{API_BASE}/me")).bearer_auth(tok)
+            })
+            .await?;
 
         if !resp.status().is_success() {
             return Err(format!("Spotify API /me: {}", resp.status()));
@@ -259,15 +274,11 @@ impl SpotifyApi {
 
     pub async fn fetch_playlists(&self) -> Result<Vec<Playlist>, String> {
         let resp = self
-            .client
-            .get(format!("{API_BASE}/me/playlists?limit=40"))
-            .bearer_auth(&self.access_token)
-            .send()
-            .await
-            .map_err(|e| {
-                self.lang
-                    .tf("errors.net_playlists", &[("err", &e.to_string())])
-            })?;
+            .send_authed("errors.net_playlists", |c, tok| {
+                c.get(format!("{API_BASE}/me/playlists?limit=40"))
+                    .bearer_auth(tok)
+            })
+            .await?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -334,15 +345,11 @@ impl SpotifyApi {
 
     pub async fn fetch_liked_tracks(&self) -> Result<Vec<Track>, String> {
         let resp = self
-            .client
-            .get(format!("{API_BASE}/me/tracks?limit=50&market=from_token"))
-            .bearer_auth(&self.access_token)
-            .send()
-            .await
-            .map_err(|e| {
-                self.lang
-                    .tf("errors.load_liked", &[("err", &e.to_string())])
-            })?;
+            .send_authed("errors.load_liked", |c, tok| {
+                c.get(format!("{API_BASE}/me/tracks?limit=50&market=from_token"))
+                    .bearer_auth(tok)
+            })
+            .await?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -370,17 +377,13 @@ impl SpotifyApi {
 
     pub async fn fetch_playlist_tracks(&self, playlist_id: &str) -> Result<Vec<Track>, String> {
         let resp = self
-            .client
-            .get(format!(
-                "{API_BASE}/playlists/{playlist_id}/items?limit=100&market=from_token"
-            ))
-            .bearer_auth(&self.access_token)
-            .send()
-            .await
-            .map_err(|e| {
-                self.lang
-                    .tf("errors.load_tracks", &[("err", &e.to_string())])
-            })?;
+            .send_authed("errors.load_tracks", |c, tok| {
+                c.get(format!(
+                    "{API_BASE}/playlists/{playlist_id}/items?limit=100&market=from_token"
+                ))
+                .bearer_auth(tok)
+            })
+            .await?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -428,19 +431,18 @@ impl SpotifyApi {
     async fn search_tracks_page(&self, query: &str, offset: u32) -> Result<Vec<Track>, String> {
         let offset_str = offset.to_string();
         let resp = self
-            .client
-            .get(format!("{API_BASE}/search"))
-            .query(&[
-                ("q", query),
-                ("type", "track"),
-                ("market", "from_token"),
-                ("limit", "10"),
-                ("offset", offset_str.as_str()),
-            ])
-            .bearer_auth(&self.access_token)
-            .send()
-            .await
-            .map_err(|e| self.lang.tf("errors.search", &[("err", &e.to_string())]))?;
+            .send_authed("errors.search", |c, tok| {
+                c.get(format!("{API_BASE}/search"))
+                    .query(&[
+                        ("q", query),
+                        ("type", "track"),
+                        ("market", "from_token"),
+                        ("limit", "10"),
+                        ("offset", offset_str.as_str()),
+                    ])
+                    .bearer_auth(tok)
+            })
+            .await?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -488,21 +490,17 @@ impl SpotifyApi {
     ) -> Result<Vec<ArtistItem>, String> {
         let offset_str = offset.to_string();
         let resp = self
-            .client
-            .get(format!("{API_BASE}/search"))
-            .query(&[
-                ("q", query),
-                ("type", "artist"),
-                ("limit", "10"),
-                ("offset", offset_str.as_str()),
-            ])
-            .bearer_auth(&self.access_token)
-            .send()
-            .await
-            .map_err(|e| {
-                self.lang
-                    .tf("errors.search_artists", &[("err", &e.to_string())])
-            })?;
+            .send_authed("errors.search_artists", |c, tok| {
+                c.get(format!("{API_BASE}/search"))
+                    .query(&[
+                        ("q", query),
+                        ("type", "artist"),
+                        ("limit", "10"),
+                        ("offset", offset_str.as_str()),
+                    ])
+                    .bearer_auth(tok)
+            })
+            .await?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -558,22 +556,18 @@ impl SpotifyApi {
     async fn search_albums_page(&self, query: &str, offset: u32) -> Result<Vec<AlbumItem>, String> {
         let offset_str = offset.to_string();
         let resp = self
-            .client
-            .get(format!("{API_BASE}/search"))
-            .query(&[
-                ("q", query),
-                ("type", "album"),
-                ("market", "from_token"),
-                ("limit", "10"),
-                ("offset", offset_str.as_str()),
-            ])
-            .bearer_auth(&self.access_token)
-            .send()
-            .await
-            .map_err(|e| {
-                self.lang
-                    .tf("errors.search_albums", &[("err", &e.to_string())])
-            })?;
+            .send_authed("errors.search_albums", |c, tok| {
+                c.get(format!("{API_BASE}/search"))
+                    .query(&[
+                        ("q", query),
+                        ("type", "album"),
+                        ("market", "from_token"),
+                        ("limit", "10"),
+                        ("offset", offset_str.as_str()),
+                    ])
+                    .bearer_auth(tok)
+            })
+            .await?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -605,16 +599,12 @@ impl SpotifyApi {
         cover_url: Option<String>,
     ) -> Result<Vec<Track>, String> {
         let resp = self
-            .client
-            .get(format!("{API_BASE}/albums/{album_id}/tracks"))
-            .query(&[("limit", "50"), ("market", "from_token")])
-            .bearer_auth(&self.access_token)
-            .send()
-            .await
-            .map_err(|e| {
-                self.lang
-                    .tf("errors.load_album", &[("err", &e.to_string())])
-            })?;
+            .send_authed("errors.load_album", |c, tok| {
+                c.get(format!("{API_BASE}/albums/{album_id}/tracks"))
+                    .query(&[("limit", "50"), ("market", "from_token")])
+                    .bearer_auth(tok)
+            })
+            .await?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -701,21 +691,17 @@ impl SpotifyApi {
     ) -> Result<Vec<AlbumItem>, String> {
         let offset_str = offset.to_string();
         let resp = self
-            .client
-            .get(format!("{API_BASE}/artists/{artist_id}/albums"))
-            .query(&[
-                ("include_groups", "album,single"),
-                ("market", "from_token"),
-                ("limit", "10"),
-                ("offset", offset_str.as_str()),
-            ])
-            .bearer_auth(&self.access_token)
-            .send()
-            .await
-            .map_err(|e| {
-                self.lang
-                    .tf("errors.load_discography", &[("err", &e.to_string())])
-            })?;
+            .send_authed("errors.load_discography", |c, tok| {
+                c.get(format!("{API_BASE}/artists/{artist_id}/albums"))
+                    .query(&[
+                        ("include_groups", "album,single"),
+                        ("market", "from_token"),
+                        ("limit", "10"),
+                        ("offset", offset_str.as_str()),
+                    ])
+                    .bearer_auth(tok)
+            })
+            .await?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -740,20 +726,12 @@ impl SpotifyApi {
 
     pub async fn set_track_liked(&self, spotify_id: &str, liked: bool) -> Result<(), String> {
         let url = format!("{API_BASE}/me/tracks");
-        let req = if liked {
-            self.client.put(url)
-        } else {
-            self.client.delete(url)
-        };
-        let resp = req
-            .query(&[("ids", spotify_id)])
-            .bearer_auth(&self.access_token)
-            .send()
-            .await
-            .map_err(|e| {
-                self.lang
-                    .tf("errors.update_like", &[("err", &e.to_string())])
-            })?;
+        let resp = self
+            .send_authed("errors.update_like", |c, tok| {
+                let req = if liked { c.put(&url) } else { c.delete(&url) };
+                req.query(&[("ids", spotify_id)]).bearer_auth(tok)
+            })
+            .await?;
 
         if !resp.status().is_success() {
             return Err(format!("Spotify API like: {}", resp.status()));
@@ -768,32 +746,31 @@ impl SpotifyApi {
 
         let mut handles = Vec::new();
         for (chunk_idx, chunk) in ids.chunks(50).enumerate() {
-            let client = self.client.clone();
-            let token = self.access_token.clone();
-            let lang = self.lang;
+            let api = self.clone();
             let joined = chunk.join(",");
             handles.push(tokio::spawn(async move {
-                let resp = client
-                    .get(format!("{API_BASE}/tracks"))
-                    .query(&[("ids", joined.as_str()), ("market", "from_token")])
-                    .bearer_auth(&token)
-                    .send()
-                    .await
-                    .map_err(|e| lang.tf("errors.batch_tracks", &[("err", &e.to_string())]))?;
+                let resp = api
+                    .send_authed("errors.batch_tracks", |c, tok| {
+                        c.get(format!("{API_BASE}/tracks"))
+                            .query(&[("ids", joined.as_str()), ("market", "from_token")])
+                            .bearer_auth(tok)
+                    })
+                    .await?;
 
                 if !resp.status().is_success() {
                     return Err(format!("Spotify API /tracks ({})", resp.status()));
                 }
 
                 let page: BatchTracksResponse = resp.json().await.map_err(|e| {
-                    lang.tf("errors.parse_batch_tracks", &[("err", &e.to_string())])
+                    api.lang
+                        .tf("errors.parse_batch_tracks", &[("err", &e.to_string())])
                 })?;
 
                 let tracks: Vec<Track> = page
                     .tracks
                     .into_iter()
                     .flatten()
-                    .filter_map(|t| convert_api_track(t, false, lang))
+                    .filter_map(|t| convert_api_track(t, false, api.lang))
                     .collect();
                 Ok::<(usize, Vec<Track>), String>((chunk_idx, tracks))
             }));

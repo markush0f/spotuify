@@ -114,7 +114,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let auth_session = auth::authenticate(lang).await?;
     let session = auth_session.session.clone();
-    let api = SpotifyApi::new(auth_session.access_token, lang);
+    let api = SpotifyApi::new(auth_session.token_manager, lang);
     let mut app = App::new_live_with_lang(lang);
     let player = SpotifyPlayer::new(auth_session.session, app.volume, lang)
         .map_err(|e| lang.tf("player.audio_engine_error", &[("err", &e)]))?;
