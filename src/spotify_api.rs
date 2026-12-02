@@ -245,16 +245,25 @@ impl SpotifyApi {
         F: Fn(&Client, &str) -> reqwest::RequestBuilder,
     {
         let token = self.token_manager.valid_token().await?;
-        let resp = build(&self.client, &token)
+        let mut resp = build(&self.client, &token)
             .send()
             .await
             .map_err(|e| self.lang.tf(err_key, &[("err", &e.to_string())]))?;
         if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
             let refreshed = self.token_manager.force_refresh(&token).await?;
-            return build(&self.client, &refreshed)
+            resp = build(&self.client, &refreshed)
                 .send()
                 .await
-                .map_err(|e| self.lang.tf(err_key, &[("err", &e.to_string())]));
+                .map_err(|e| self.lang.tf(err_key, &[("err", &e.to_string())]))?;
+        }
+        if resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            let secs = resp
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("5");
+            return Err(self.lang.tf("errors.rate_limited", &[("secs", secs)]));
         }
         Ok(resp)
     }
