@@ -30,6 +30,7 @@ interface SessionData {
   rows: number;
   proc?: ReturnType<typeof Bun.spawn>;
   idleTimer?: ReturnType<typeof setTimeout>;
+  counted?: boolean;
   closed?: boolean;
 }
 
@@ -52,6 +53,9 @@ function cleanupSession(data: SessionData) {
       // Process may have already exited
     }
     data.proc = undefined;
+  }
+  if (data.counted) {
+    data.counted = false;
     activeSessions = Math.max(0, activeSessions - 1);
   }
 }
@@ -111,6 +115,7 @@ const server = Bun.serve<SessionData>({
     open(ws) {
       const data = ws.data;
       activeSessions += 1;
+      data.counted = true;
 
       const resetIdle = () => {
         if (data.idleTimer) clearTimeout(data.idleTimer);
@@ -126,27 +131,38 @@ const server = Bun.serve<SessionData>({
 
       resetIdle();
 
-      const proc = Bun.spawn([SPOTUIFY_BIN, '--demo'], {
-        env: {
-          ...process.env,
-          TERM: 'xterm-256color',
-          COLORTERM: 'truecolor',
-          TERM_PROGRAM: 'iTerm.app',
-          LANG: 'en_US.UTF-8',
-        },
-        terminal: {
-          cols: data.cols,
-          rows: data.rows,
-          data(_term, chunk) {
-            if (data.closed) return;
-            try {
-              ws.sendBinary(chunk);
-            } catch {
-              cleanupSession(data);
-            }
+      let proc: ReturnType<typeof Bun.spawn>;
+      try {
+        proc = Bun.spawn([SPOTUIFY_BIN, '--demo'], {
+          env: {
+            ...process.env,
+            TERM: 'xterm-256color',
+            COLORTERM: 'truecolor',
+            TERM_PROGRAM: 'iTerm.app',
+            LANG: 'en_US.UTF-8',
           },
-        },
-      });
+          terminal: {
+            cols: data.cols,
+            rows: data.rows,
+            data(_term, chunk) {
+              if (data.closed) return;
+              try {
+                ws.sendBinary(chunk);
+              } catch {
+                cleanupSession(data);
+              }
+            },
+          },
+        });
+      } catch {
+        cleanupSession(data);
+        try {
+          ws.close(1011, 'Failed to start demo session');
+        } catch {
+          // ignore
+        }
+        return;
+      }
 
       data.proc = proc;
 
