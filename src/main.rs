@@ -847,6 +847,10 @@ mod tests {
         app.on_mouse(click(btn.x + 1, btn.y));
         assert_eq!(app.playing_track_id, Some(first_detail_id));
         assert!(app.is_playing);
+        assert_eq!(
+            app.playing_context_label().as_deref(),
+            Some(app.detail_view.as_ref().unwrap().title.as_str())
+        );
 
         if app.visible_tracks().len() > 1 {
             let second_detail_id = app.visible_tracks()[1].id;

@@ -557,6 +557,25 @@ impl App {
         }
     }
 
+    pub fn playing_context_label(&self) -> Option<String> {
+        if let Some(id) = self.playing_track_id {
+            if let Some(ref d) = self.detail_view
+                && d.track_ids.contains(&id)
+            {
+                return Some(d.title.clone());
+            }
+            if let Some(ref ids) = self.search_results_ids
+                && ids.contains(&id)
+            {
+                let q = self.search_query.trim();
+                return Some(self.tf("search.results_title", &[("query", q)]));
+            }
+        }
+        self.playlists
+            .get(self.playing_playlist)
+            .map(|p| p.name.clone())
+    }
+
     pub fn next_track_spotify_id(&self) -> Option<String> {
         self.upcoming_tracks().first().map(|t| t.spotify_id.clone())
     }

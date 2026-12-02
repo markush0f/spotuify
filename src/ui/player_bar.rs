@@ -622,16 +622,16 @@ pub(super) fn draw_player_bar(frame: &mut Frame, area: Rect, app: &mut App) {
     let lang = app.lang;
     let ctx_text = if app.muted {
         lang.t("player_bar.audio_muted").to_string()
-    } else if let Some(p) = app.playlists.get(app.playing_playlist) {
+    } else if let Some(ctx_name) = app.playing_context_label() {
         if has_track {
             let state = if app.is_playing {
                 lang.t("player_bar.playing_from")
             } else {
                 lang.t("player_bar.paused_prefix")
             };
-            format!("{state} {}", p.name)
+            format!("{state} {ctx_name}")
         } else {
-            p.name.clone()
+            ctx_name
         }
     } else {
         String::new()
