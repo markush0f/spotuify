@@ -267,6 +267,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         app.set_status(msg);
                     }
                     PlayerEvent::Error(msg) => {
+                        app.is_playing = false;
                         app.set_status(msg);
                     }
                 }
@@ -818,5 +819,33 @@ mod tests {
         let mut app2 = App::demo();
         app2.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
         assert!(app2.should_quit);
+    }
+
+    #[test]
+    fn banner_play_and_next_track_work_in_detail_view() {
+        let mut app = App::demo();
+        app.on_key(press(KeyCode::Char('/')));
+        for c in "dua".chars() {
+            app.on_key(press(KeyCode::Char(c)));
+        }
+        app.on_key(press(KeyCode::Enter));
+        app.on_key(press(KeyCode::Char('2')));
+        app.open_artist(0);
+        assert!(app.detail_view.is_some());
+
+        let first_detail_id = app.visible_tracks()[0].id;
+        assert_ne!(app.playing_track_id, Some(first_detail_id));
+
+        let _ = render_to_string(&mut app, 120, 35);
+        let btn = app.hit_map.banner_play_btn.expect("banner play button");
+        app.on_mouse(click(btn.x + 1, btn.y));
+        assert_eq!(app.playing_track_id, Some(first_detail_id));
+        assert!(app.is_playing);
+
+        if app.visible_tracks().len() > 1 {
+            let second_detail_id = app.visible_tracks()[1].id;
+            app.next_track();
+            assert_eq!(app.playing_track_id, Some(second_detail_id));
+        }
     }
 }

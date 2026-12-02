@@ -190,6 +190,8 @@ struct ApiTrack {
     #[serde(default)]
     is_local: bool,
     #[serde(default)]
+    is_playable: Option<bool>,
+    #[serde(default)]
     artists: Vec<ApiArtist>,
     #[serde(default)]
     album: Option<ApiAlbum>,
@@ -431,6 +433,7 @@ impl SpotifyApi {
             .query(&[
                 ("q", query),
                 ("type", "track"),
+                ("market", "from_token"),
                 ("limit", "10"),
                 ("offset", offset_str.as_str()),
             ])
@@ -457,6 +460,7 @@ impl SpotifyApi {
             .items
             .into_iter()
             .flatten()
+            .filter(|t| t.is_playable != Some(false))
             .filter_map(|t| convert_api_track(t, false, lang))
             .collect())
     }
@@ -559,6 +563,7 @@ impl SpotifyApi {
             .query(&[
                 ("q", query),
                 ("type", "album"),
+                ("market", "from_token"),
                 ("limit", "10"),
                 ("offset", offset_str.as_str()),
             ])
@@ -602,7 +607,7 @@ impl SpotifyApi {
         let resp = self
             .client
             .get(format!("{API_BASE}/albums/{album_id}/tracks"))
-            .query(&[("limit", "50")])
+            .query(&[("limit", "50"), ("market", "from_token")])
             .bearer_auth(&self.access_token)
             .send()
             .await
@@ -629,7 +634,7 @@ impl SpotifyApi {
             .into_iter()
             .flatten()
             .filter_map(|t| {
-                if t.is_local {
+                if t.is_local || t.is_playable == Some(false) {
                     return None;
                 }
                 let spotify_id = t.id?;
@@ -700,6 +705,7 @@ impl SpotifyApi {
             .get(format!("{API_BASE}/artists/{artist_id}/albums"))
             .query(&[
                 ("include_groups", "album,single"),
+                ("market", "from_token"),
                 ("limit", "10"),
                 ("offset", offset_str.as_str()),
             ])
@@ -991,5 +997,28 @@ mod tests {
         assert_eq!(track.year, "2020");
         assert_eq!(track.duration_secs, 200);
         assert!(track.liked);
+    }
+
+    #[test]
+    fn parses_is_playable_flag_on_api_track() {
+        let raw = r#"{
+            "tracks": {
+                "items": [
+                    { "id": "aaa", "name": "Unplayable", "duration_ms": 180000, "is_playable": false },
+                    { "id": "bbb", "name": "Playable", "duration_ms": 180000, "is_playable": true }
+                ]
+            }
+        }"#;
+        let parsed: SearchResponse = serde_json::from_str(raw).unwrap();
+        let tracks: Vec<Track> = parsed
+            .tracks
+            .items
+            .into_iter()
+            .flatten()
+            .filter(|t| t.is_playable != Some(false))
+            .filter_map(|t| convert_api_track(t, false, Language::En))
+            .collect();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].spotify_id, "bbb");
     }
 }

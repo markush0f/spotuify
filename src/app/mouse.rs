@@ -181,9 +181,7 @@ impl App {
                     .banner_play_btn
                     .is_some_and(|r| rect_contains(r, col, row))
                 {
-                    if self.playing_track_id.is_some()
-                        && self.playing_playlist == self.active_playlist
-                    {
+                    if self.is_playing_visible_view() {
                         self.toggle_play_pause();
                     } else if let Some(first_id) = self.visible_tracks().first().map(|t| t.id) {
                         self.play_track_by_id(first_id, self.active_playlist);

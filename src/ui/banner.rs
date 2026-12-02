@@ -345,7 +345,7 @@ fn draw_playlist_banner(frame: &mut Frame, area: Rect, app: &mut App) {
         }
     }
 
-    let play_btn = if app.is_playing && app.playing_playlist == app.active_playlist {
+    let play_btn = if app.is_playing && app.is_playing_visible_view() {
         lang.t("banner.btn_pause")
     } else {
         lang.t("banner.btn_play")

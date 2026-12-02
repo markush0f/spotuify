@@ -558,6 +558,15 @@ impl App {
         self.playing_track_id.and_then(|id| self.tracks.get(id))
     }
 
+    pub fn is_playing_visible_view(&self) -> bool {
+        if self.detail_view.is_some() || self.search_results_ids.is_some() {
+            self.playing_track_id
+                .is_some_and(|id| self.visible_tracks().iter().any(|t| t.id == id))
+        } else {
+            self.playing_track_id.is_some() && self.playing_playlist == self.active_playlist
+        }
+    }
+
     pub fn next_track_spotify_id(&self) -> Option<String> {
         self.upcoming_tracks().first().map(|t| t.spotify_id.clone())
     }
@@ -629,11 +638,7 @@ impl App {
     }
 
     pub fn next_track(&mut self) {
-        let ids = if let Some(ref search_ids) = self.search_results_ids {
-            search_ids.clone()
-        } else {
-            self.playlist_track_ids(self.playing_playlist)
-        };
+        let ids = self.active_playback_ids();
         if ids.is_empty() {
             return;
         }
@@ -662,11 +667,7 @@ impl App {
             self.pending_actions.push(AppAction::SeekMs(0));
             return;
         }
-        let ids = if let Some(ref search_ids) = self.search_results_ids {
-            search_ids.clone()
-        } else {
-            self.playlist_track_ids(self.playing_playlist)
-        };
+        let ids = self.active_playback_ids();
         if ids.is_empty() {
             return;
         }
