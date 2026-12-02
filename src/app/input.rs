@@ -126,6 +126,9 @@ impl App {
             KeyCode::Backspace => {
                 self.search_query.pop();
                 self.detail_view = None;
+                self.search_loading_more = false;
+                self.artists_loading_more = false;
+                self.albums_loading_more = false;
                 if self.search_query.trim().is_empty() {
                     self.clear_search();
                 } else if self.demo_mode {
@@ -139,6 +142,9 @@ impl App {
             KeyCode::Char(c) => {
                 self.search_query.push(c);
                 self.detail_view = None;
+                self.search_loading_more = false;
+                self.artists_loading_more = false;
+                self.albums_loading_more = false;
                 if self.demo_mode {
                     let q = self.search_query.trim().to_string();
                     self.populate_demo_search_tab(&q, self.search_tab);
