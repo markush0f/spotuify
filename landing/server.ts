@@ -89,8 +89,8 @@ const server = Bun.serve<SessionData>({
 
     // Static Astro build serving
     const safePath = url.pathname === '/' ? '/index.html' : url.pathname;
-    const filePath = join(DIST_DIR, safePath);
-    if (!filePath.startsWith(DIST_DIR)) {
+    const filePath = resolve(DIST_DIR, '.' + safePath);
+    if (filePath !== DIST_DIR && !filePath.startsWith(DIST_DIR + '/')) {
       return new Response('Forbidden', { status: 403 });
     }
 
