@@ -120,10 +120,10 @@ impl SpotifyPlayer {
                     }
                     _ => None,
                 };
-                if let Some(m) = mapped {
-                    if tx.send(m).is_err() {
-                        break;
-                    }
+                if let Some(m) = mapped
+                    && tx.send(m).is_err()
+                {
+                    break;
                 }
             }
         });
@@ -436,8 +436,10 @@ mod tests {
         encode_pcm_samples(&samples, SinkFormat::F32, &mut converter, &mut buf);
         assert_eq!(buf.len(), samples.len() * 4);
         let decoded: Vec<f32> = buf
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
             .collect();
         assert!((decoded[1] - 0.5).abs() < 1e-6);
         assert!((decoded[2] + 0.5).abs() < 1e-6);

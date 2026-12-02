@@ -304,10 +304,10 @@ fn build_oauth_client(
 }
 
 fn load_stored_token() -> Option<StoredToken> {
-    if let Ok(raw) = keyring_entry().and_then(|e| e.get_password()) {
-        if let Ok(token) = serde_json::from_str(&raw) {
-            return Some(token);
-        }
+    if let Ok(raw) = keyring_entry().and_then(|e| e.get_password())
+        && let Ok(token) = serde_json::from_str(&raw)
+    {
+        return Some(token);
     }
     let raw = fs::read_to_string(token_path()).ok()?;
     let token: StoredToken = serde_json::from_str(&raw).ok()?;
@@ -341,27 +341,26 @@ async fn obtain_web_api_token(
         if stored.expires_at_unix > now.saturating_add(120) && !stored.access_token.is_empty() {
             return Ok(stored);
         }
-        if !stored.refresh_token.is_empty() {
-            if let Ok(refreshed) = oauth_client
+        if !stored.refresh_token.is_empty()
+            && let Ok(refreshed) = oauth_client
                 .refresh_token_async(&stored.refresh_token)
                 .await
-            {
-                let ttl = refreshed
-                    .expires_at
-                    .saturating_duration_since(std::time::Instant::now())
-                    .as_secs();
-                let next = StoredToken {
-                    access_token: refreshed.access_token,
-                    refresh_token: if refreshed.refresh_token.is_empty() {
-                        stored.refresh_token
-                    } else {
-                        refreshed.refresh_token
-                    },
-                    expires_at_unix: now_unix().saturating_add(ttl),
-                };
-                let _ = save_stored_token(&next);
-                return Ok(next);
-            }
+        {
+            let ttl = refreshed
+                .expires_at
+                .saturating_duration_since(std::time::Instant::now())
+                .as_secs();
+            let next = StoredToken {
+                access_token: refreshed.access_token,
+                refresh_token: if refreshed.refresh_token.is_empty() {
+                    stored.refresh_token
+                } else {
+                    refreshed.refresh_token
+                },
+                expires_at_unix: now_unix().saturating_add(ttl),
+            };
+            let _ = save_stored_token(&next);
+            return Ok(next);
         }
     }
 
@@ -400,10 +399,10 @@ async fn connect_audio_session(
     let session_config = SessionConfig::default();
     let session = Session::new(session_config, cache.clone());
 
-    if let Some(cached_creds) = cache.as_ref().and_then(|c| c.credentials()) {
-        if session.connect(cached_creds, true).await.is_ok() {
-            return Ok(session);
-        }
+    if let Some(cached_creds) = cache.as_ref().and_then(|c| c.credentials())
+        && session.connect(cached_creds, true).await.is_ok()
+    {
+        return Ok(session);
     }
 
     let audio_token = if web_client_id == LIBRESPOT_CLIENT_ID {
@@ -469,12 +468,12 @@ fn decode_query_value(raw: &str) -> String {
                 i += 1;
             }
             b'%' if i + 2 < bytes.len() => {
-                if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
-                    if let Ok(val) = u8::from_str_radix(hex, 16) {
-                        out.push(val);
-                        i += 3;
-                        continue;
-                    }
+                if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3])
+                    && let Ok(val) = u8::from_str_radix(hex, 16)
+                {
+                    out.push(val);
+                    i += 3;
+                    continue;
                 }
                 out.push(bytes[i]);
                 i += 1;
@@ -499,10 +498,10 @@ fn parse_request_target(request: &str) -> Option<(&str, &str)> {
 fn parse_save_client_id(target: &str) -> Option<String> {
     let query = target.strip_prefix("/save?")?;
     for pair in query.split('&') {
-        if let Some((k, v)) = pair.split_once('=') {
-            if k == "client_id" {
-                return Some(decode_query_value(v));
-            }
+        if let Some((k, v)) = pair.split_once('=')
+            && k == "client_id"
+        {
+            return Some(decode_query_value(v));
         }
     }
     None
@@ -680,8 +679,7 @@ pub async fn authenticate(lang: Language) -> Result<AuthSession, Box<dyn std::er
         let _ = save_client_id(&web_client_id);
     }
     let session = connect_audio_session(&web_client_id, &stored_token.access_token, lang).await?;
-    let token_manager =
-        TokenManager::new(web_client_id, redirect_uri, scopes, lang, stored_token);
+    let token_manager = TokenManager::new(web_client_id, redirect_uri, scopes, lang, stored_token);
 
     Ok(AuthSession {
         session,

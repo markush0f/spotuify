@@ -286,12 +286,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             // Ensure crisp vector transport icons are cached for current playback state
             let t_key = app.transport_icon_key();
-            if !app.has_transport_icon(t_key) {
-                if let Some(proto) =
+            if !app.has_transport_icon(t_key)
+                && let Some(proto) =
                     player_icons::render_transport_protocol(&picker, t_key.0, t_key.1, t_key.2)
-                {
-                    app.set_transport_icon(t_key, proto);
-                }
+            {
+                app.set_transport_icon(t_key, proto);
             }
 
             terminal.draw(|frame| ui::draw(frame, &mut app))?;
@@ -513,20 +512,19 @@ fn run_tui(
             for (slot, url) in app.take_cover_requests() {
                 if let Some(protocol) = covers::encode_embedded_demo(&picker, &url, slot) {
                     app.apply_cover(slot, url, protocol);
-                } else if slot != CoverSlot::SidebarThumb {
-                    if let Some(color) = covers::extract_embedded_demo_color(&url) {
-                        app.apply_cover_color(url, color);
-                    }
+                } else if slot != CoverSlot::SidebarThumb
+                    && let Some(color) = covers::extract_embedded_demo_color(&url)
+                {
+                    app.apply_cover_color(url, color);
                 }
             }
             // Ensure crisp vector transport icons are cached for current playback state
             let t_key = app.transport_icon_key();
-            if !app.has_transport_icon(t_key) {
-                if let Some(proto) =
+            if !app.has_transport_icon(t_key)
+                && let Some(proto) =
                     player_icons::render_transport_protocol(&picker, t_key.0, t_key.1, t_key.2)
-                {
-                    app.set_transport_icon(t_key, proto);
-                }
+            {
+                app.set_transport_icon(t_key, proto);
             }
 
             terminal.draw(|frame| ui::draw(frame, &mut app))?;

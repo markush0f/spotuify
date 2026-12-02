@@ -207,10 +207,7 @@ fn render_liked_thumb_protocol(picker: &Picker) -> Option<Protocol> {
     // Smooth diagonal Spotify Liked Songs gradient (deep violet -> periwinkle -> soft mint)
     fill_rounded_gradient_rect(
         &mut img,
-        4.0,
-        4.0,
-        76.0,
-        76.0,
+        (4.0, 4.0, 76.0, 76.0),
         12.0,
         [72, 22, 235],
         [156, 206, 214],
@@ -226,10 +223,7 @@ fn render_playlist_thumb_protocol(picker: &Picker) -> Option<Protocol> {
     let mut img = RgbaImage::from_pixel(80, 80, Rgba([BG_PANEL[0], BG_PANEL[1], BG_PANEL[2], 255]));
     fill_rounded_gradient_rect(
         &mut img,
-        4.0,
-        4.0,
-        76.0,
-        76.0,
+        (4.0, 4.0, 76.0, 76.0),
         12.0,
         [52, 52, 58],
         [30, 30, 34],
@@ -246,10 +240,7 @@ fn render_playlist_thumb_protocol(picker: &Picker) -> Option<Protocol> {
 
 fn fill_rounded_gradient_rect(
     img: &mut RgbaImage,
-    x0: f32,
-    y0: f32,
-    x1: f32,
-    y1: f32,
+    (x0, y0, x1, y1): (f32, f32, f32, f32),
     r: f32,
     top_left: [u8; 3],
     bot_right: [u8; 3],

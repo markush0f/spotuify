@@ -12,6 +12,7 @@ use super::{
 };
 
 impl App {
+    #[cfg(test)]
     pub fn demo() -> Self {
         Self::demo_with_lang(Language::En)
     }

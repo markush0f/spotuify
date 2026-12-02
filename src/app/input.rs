@@ -220,16 +220,16 @@ impl App {
                 self.focus = Focus::Tracks;
 
                 let lang = self.lang;
-                if let Some(p) = self.playlists.get(self.active_playlist) {
-                    if !p.tracks_loaded && !self.demo_mode {
-                        self.status_message =
-                            Some(lang.tf("library.loading", &[("name", &p.name)]));
-                        self.pending_actions.push(AppAction::LoadPlaylist {
-                            playlist_idx: self.active_playlist,
-                            spotify_id: p.spotify_id.clone(),
-                            is_liked: p.is_liked_collection,
-                        });
-                    }
+                if let Some(p) = self.playlists.get(self.active_playlist)
+                    && !p.tracks_loaded
+                    && !self.demo_mode
+                {
+                    self.status_message = Some(lang.tf("library.loading", &[("name", &p.name)]));
+                    self.pending_actions.push(AppAction::LoadPlaylist {
+                        playlist_idx: self.active_playlist,
+                        spotify_id: p.spotify_id.clone(),
+                        is_liked: p.is_liked_collection,
+                    });
                 }
             }
             Focus::Tracks => {
@@ -241,7 +241,11 @@ impl App {
                     self.open_album(self.selected_result_row);
                     return;
                 }
-                if let Some(id) = self.visible_tracks().get(self.selected_track_row).map(|t| t.id) {
+                if let Some(id) = self
+                    .visible_tracks()
+                    .get(self.selected_track_row)
+                    .map(|t| t.id)
+                {
                     self.play_track_by_id(id, self.active_playlist);
                 }
             }

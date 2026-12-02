@@ -121,7 +121,7 @@ pub(super) fn draw_artists_table(frame: &mut Frame, area: Rect, app: &mut App) {
         .block(table_block)
         .column_spacing(2);
 
-    let mut state = app.track_table_state.clone();
+    let mut state = app.track_table_state;
     state.select(Some(app.selected_result_row));
     frame.render_stateful_widget(table, area, &mut state);
     let offset = state.offset();
@@ -232,7 +232,7 @@ pub(super) fn draw_albums_table(frame: &mut Frame, area: Rect, app: &mut App) {
         .block(table_block)
         .column_spacing(2);
 
-    let mut state = app.track_table_state.clone();
+    let mut state = app.track_table_state;
     state.select(Some(app.selected_result_row));
     frame.render_stateful_widget(table, area, &mut state);
     let offset = state.offset();
@@ -374,7 +374,7 @@ pub(super) fn draw_track_table(frame: &mut Frame, area: Rect, app: &mut App) {
         .block(table_block)
         .column_spacing(2);
 
-    let mut table_state = app.track_table_state.clone();
+    let mut table_state = app.track_table_state;
     table_state.select(Some(app.selected_track_row));
     frame.render_stateful_widget(table, area, &mut table_state);
     app.track_table_state = table_state;

@@ -62,13 +62,13 @@ fn flatten_table(
             toml::Value::Array(arr) => {
                 let mut out = Vec::with_capacity(arr.len());
                 for item in arr {
-                    if let Some(pair) = item.as_array() {
-                        if let (Some(a), Some(b)) = (
+                    if let Some(pair) = item.as_array()
+                        && let (Some(a), Some(b)) = (
                             pair.first().and_then(|x| x.as_str()),
                             pair.get(1).and_then(|x| x.as_str()),
-                        ) {
-                            out.push((a.to_string(), b.to_string()));
-                        }
+                        )
+                    {
+                        out.push((a.to_string(), b.to_string()));
                     }
                 }
                 pairs.insert(full_key, out);
@@ -104,18 +104,17 @@ impl Language {
                 if let Some(lang) = Self::from_code(val) {
                     return lang;
                 }
-            } else if arg == "--lang" {
-                if let Some(val) = iter.next() {
-                    if let Some(lang) = Self::from_code(val) {
-                        return lang;
-                    }
-                }
-            }
-        }
-        if let Some(val) = env_lang {
-            if let Some(lang) = Self::from_code(val) {
+            } else if arg == "--lang"
+                && let Some(val) = iter.next()
+                && let Some(lang) = Self::from_code(val)
+            {
                 return lang;
             }
+        }
+        if let Some(val) = env_lang
+            && let Some(lang) = Self::from_code(val)
+        {
+            return lang;
         }
         Self::En
     }
@@ -129,14 +128,14 @@ impl Language {
 
     /// Looks up a TOML property by dotted key (e.g. `"sidebar.your_library"`).
     /// Falls back to English if missing in the active locale, or returns `key`.
-    pub fn t<'a>(self, key: &'a str) -> &'a str {
+    pub fn t(self, key: &str) -> &str {
         if let Some(val) = self.map().strings.get(key) {
             return val.as_str();
         }
-        if self != Self::En {
-            if let Some(val) = Self::En.map().strings.get(key) {
-                return val.as_str();
-            }
+        if self != Self::En
+            && let Some(val) = Self::En.map().strings.get(key)
+        {
+            return val.as_str();
         }
         key
     }
@@ -155,10 +154,10 @@ impl Language {
         if let Some(val) = self.map().pairs.get(key) {
             return val.as_slice();
         }
-        if self != Self::En {
-            if let Some(val) = Self::En.map().pairs.get(key) {
-                return val.as_slice();
-            }
+        if self != Self::En
+            && let Some(val) = Self::En.map().pairs.get(key)
+        {
+            return val.as_slice();
         }
         &[]
     }

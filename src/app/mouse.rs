@@ -69,48 +69,47 @@ impl App {
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                if let Some(r) = hit.scrubber_bar {
-                    if rect_contains(r, col, row) {
-                        let ratio = if r.width > 1 {
-                            (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
-                        } else {
-                            0.0
-                        };
-                        self.seek_to_ratio(ratio);
-                        return;
-                    }
+                if let Some(r) = hit.scrubber_bar
+                    && rect_contains(r, col, row)
+                {
+                    let ratio = if r.width > 1 {
+                        (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
+                    } else {
+                        0.0
+                    };
+                    self.seek_to_ratio(ratio);
+                    return;
                 }
-                if let Some(r) = hit.volume_slider {
-                    if rect_contains(r, col, row) {
-                        let ratio = if r.width > 1 {
-                            (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
-                        } else {
-                            0.0
-                        };
-                        self.set_volume_level((ratio * 100.0).round().clamp(0.0, 100.0) as u8);
-                    }
+                if let Some(r) = hit.volume_slider
+                    && rect_contains(r, col, row)
+                {
+                    let ratio = if r.width > 1 {
+                        (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
+                    } else {
+                        0.0
+                    };
+                    self.set_volume_level((ratio * 100.0).round().clamp(0.0, 100.0) as u8);
                 }
             }
             MouseEventKind::Down(MouseButton::Left) => {
                 // Header: search hint badge (Esc ✕ / ↵ Buscar)
-                if let Some(r) = hit.search_hint {
-                    if rect_contains(r, col, row) {
-                        if self.focus == Focus::Search
-                            && !self.demo_mode
-                            && !self.search_query.trim().is_empty()
-                        {
-                            self.on_search_key(KeyCode::Enter);
-                        } else if !self.search_query.is_empty() || self.search_results_ids.is_some()
-                        {
-                            self.search_query.clear();
-                            self.search_results_ids = None;
-                            self.focus = Focus::Tracks;
-                            self.clamp_track_selection();
-                        } else {
-                            self.focus = Focus::Search;
-                        }
-                        return;
+                if let Some(r) = hit.search_hint
+                    && rect_contains(r, col, row)
+                {
+                    if self.focus == Focus::Search
+                        && !self.demo_mode
+                        && !self.search_query.trim().is_empty()
+                    {
+                        self.on_search_key(KeyCode::Enter);
+                    } else if !self.search_query.is_empty() || self.search_results_ids.is_some() {
+                        self.search_query.clear();
+                        self.search_results_ids = None;
+                        self.focus = Focus::Tracks;
+                        self.clamp_track_selection();
+                    } else {
+                        self.focus = Focus::Search;
                     }
+                    return;
                 }
 
                 // Header: search input box
@@ -259,11 +258,10 @@ impl App {
                             self.focus == Focus::Tracks && self.selected_track_row == row_idx;
                         self.focus = Focus::Tracks;
                         self.selected_track_row = row_idx;
-                        if already_selected {
-                            if let Some(track_id) = self.visible_tracks().get(row_idx).map(|t| t.id)
-                            {
-                                self.play_track_by_id(track_id, self.active_playlist);
-                            }
+                        if already_selected
+                            && let Some(track_id) = self.visible_tracks().get(row_idx).map(|t| t.id)
+                        {
+                            self.play_track_by_id(track_id, self.active_playlist);
                         }
                         return;
                     }
@@ -287,16 +285,16 @@ impl App {
                 }
 
                 // Player bar: scrubber
-                if let Some(r) = hit.scrubber_bar {
-                    if rect_contains(r, col, row) {
-                        let ratio = if r.width > 1 {
-                            (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
-                        } else {
-                            0.0
-                        };
-                        self.seek_to_ratio(ratio);
-                        return;
-                    }
+                if let Some(r) = hit.scrubber_bar
+                    && rect_contains(r, col, row)
+                {
+                    let ratio = if r.width > 1 {
+                        (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
+                    } else {
+                        0.0
+                    };
+                    self.seek_to_ratio(ratio);
+                    return;
                 }
 
                 // Player bar: transport controls
@@ -345,16 +343,16 @@ impl App {
                 }
 
                 // Player bar: volume slider & mute
-                if let Some(r) = hit.volume_slider {
-                    if rect_contains(r, col, row) {
-                        let ratio = if r.width > 1 {
-                            (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
-                        } else {
-                            0.0
-                        };
-                        self.set_volume_level((ratio * 100.0).round().clamp(0.0, 100.0) as u8);
-                        return;
-                    }
+                if let Some(r) = hit.volume_slider
+                    && rect_contains(r, col, row)
+                {
+                    let ratio = if r.width > 1 {
+                        (col.saturating_sub(r.x)) as f64 / (r.width - 1) as f64
+                    } else {
+                        0.0
+                    };
+                    self.set_volume_level((ratio * 100.0).round().clamp(0.0, 100.0) as u8);
+                    return;
                 }
                 if hit.volume_mute.is_some_and(|r| rect_contains(r, col, row)) {
                     self.muted = !self.muted;

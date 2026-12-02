@@ -203,10 +203,6 @@ pub struct App {
 }
 
 impl App {
-    pub fn new_live() -> Self {
-        Self::new_live_with_lang(Language::En)
-    }
-
     pub fn new_live_with_lang(lang: Language) -> Self {
         Self {
             lang,
@@ -458,46 +454,42 @@ impl App {
 
     pub fn take_cover_requests(&mut self) -> Vec<(CoverSlot, String)> {
         let mut out = Vec::new();
-        if let Some(url) = self.desired_banner_cover_url() {
-            if !self.banner_covers.contains_key(&url)
-                && self
-                    .requested_covers
-                    .insert((CoverSlot::Banner, url.clone()))
-            {
-                out.push((CoverSlot::Banner, url));
-            }
+        if let Some(url) = self.desired_banner_cover_url()
+            && !self.banner_covers.contains_key(&url)
+            && self
+                .requested_covers
+                .insert((CoverSlot::Banner, url.clone()))
+        {
+            out.push((CoverSlot::Banner, url));
         }
-        if let Some(url) = self.desired_now_playing_cover_url() {
-            if !self.now_playing_covers.contains_key(&url)
-                && self
-                    .requested_covers
-                    .insert((CoverSlot::NowPlaying, url.clone()))
-            {
-                out.push((CoverSlot::NowPlaying, url));
-            }
+        if let Some(url) = self.desired_now_playing_cover_url()
+            && !self.now_playing_covers.contains_key(&url)
+            && self
+                .requested_covers
+                .insert((CoverSlot::NowPlaying, url.clone()))
+        {
+            out.push((CoverSlot::NowPlaying, url));
         }
-        if let Some(url) = self.playing_track().and_then(|t| t.cover_url.clone()) {
-            if !self.player_covers.contains_key(&url)
-                && self
-                    .requested_covers
-                    .insert((CoverSlot::PlayerThumb, url.clone()))
-            {
-                out.push((CoverSlot::PlayerThumb, url));
-            }
+        if let Some(url) = self.playing_track().and_then(|t| t.cover_url.clone())
+            && !self.player_covers.contains_key(&url)
+            && self
+                .requested_covers
+                .insert((CoverSlot::PlayerThumb, url.clone()))
+        {
+            out.push((CoverSlot::PlayerThumb, url));
         }
         // Preload small sidebar thumbnails around the selected playlist
         if !self.playlists.is_empty() {
             let start = self.selected_playlist.saturating_sub(6);
             let end = (self.selected_playlist + 12).min(self.playlists.len());
             for p in &self.playlists[start..end] {
-                if let Some(ref url) = p.cover_url {
-                    if !self.sidebar_covers.contains_key(url)
-                        && self
-                            .requested_covers
-                            .insert((CoverSlot::SidebarThumb, url.clone()))
-                    {
-                        out.push((CoverSlot::SidebarThumb, url.clone()));
-                    }
+                if let Some(ref url) = p.cover_url
+                    && !self.sidebar_covers.contains_key(url)
+                    && self
+                        .requested_covers
+                        .insert((CoverSlot::SidebarThumb, url.clone()))
+                {
+                    out.push((CoverSlot::SidebarThumb, url.clone()));
                 }
             }
         }
@@ -570,10 +562,10 @@ impl App {
     }
 
     fn active_playback_ids(&self) -> Vec<usize> {
-        if let Some(ref d) = self.detail_view {
-            if !d.track_ids.is_empty() {
-                return d.track_ids.clone();
-            }
+        if let Some(ref d) = self.detail_view
+            && !d.track_ids.is_empty()
+        {
+            return d.track_ids.clone();
         }
         if let Some(ref search_ids) = self.search_results_ids {
             search_ids.clone()
@@ -800,15 +792,16 @@ impl App {
         self.focus = Focus::Tracks;
 
         let lang = self.lang;
-        if let Some(p) = self.playlists.get(self.active_playlist) {
-            if !p.tracks_loaded && !self.demo_mode {
-                self.status_message = Some(lang.tf("library.loading", &[("name", &p.name)]));
-                self.pending_actions.push(AppAction::LoadPlaylist {
-                    playlist_idx: self.active_playlist,
-                    spotify_id: p.spotify_id.clone(),
-                    is_liked: p.is_liked_collection,
-                });
-            }
+        if let Some(p) = self.playlists.get(self.active_playlist)
+            && !p.tracks_loaded
+            && !self.demo_mode
+        {
+            self.status_message = Some(lang.tf("library.loading", &[("name", &p.name)]));
+            self.pending_actions.push(AppAction::LoadPlaylist {
+                playlist_idx: self.active_playlist,
+                spotify_id: p.spotify_id.clone(),
+                is_liked: p.is_liked_collection,
+            });
         }
     }
 

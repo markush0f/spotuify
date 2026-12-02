@@ -116,17 +116,17 @@ impl App {
         }
         let count = ids.len();
         let lang = self.lang;
-        if let Some(ref mut d) = self.detail_view {
-            if d.kind == DetailKind::Album {
-                d.track_ids = ids;
-                d.loading = false;
-                self.selected_track_row = 0;
-                let count_s = count.to_string();
-                self.status_message = Some(lang.tf(
-                    "library.playlist_loaded",
-                    &[("name", &d.title), ("count", &count_s)],
-                ));
-            }
+        if let Some(ref mut d) = self.detail_view
+            && d.kind == DetailKind::Album
+        {
+            d.track_ids = ids;
+            d.loading = false;
+            self.selected_track_row = 0;
+            let count_s = count.to_string();
+            self.status_message = Some(lang.tf(
+                "library.playlist_loaded",
+                &[("name", &d.title), ("count", &count_s)],
+            ));
         }
     }
 
@@ -142,19 +142,19 @@ impl App {
         let t_count = ids.len();
         let a_count = incoming_albums.len();
         let lang = self.lang;
-        if let Some(ref mut d) = self.detail_view {
-            if d.kind == DetailKind::Artist {
-                d.track_ids = ids;
-                d.albums = incoming_albums;
-                d.loading = false;
-                self.selected_track_row = 0;
-                let t_s = t_count.to_string();
-                let a_s = a_count.to_string();
-                self.status_message = Some(lang.tf(
-                    "library.artist_loaded",
-                    &[("name", &d.title), ("tracks", &t_s), ("albums", &a_s)],
-                ));
-            }
+        if let Some(ref mut d) = self.detail_view
+            && d.kind == DetailKind::Artist
+        {
+            d.track_ids = ids;
+            d.albums = incoming_albums;
+            d.loading = false;
+            self.selected_track_row = 0;
+            let t_s = t_count.to_string();
+            let a_s = a_count.to_string();
+            self.status_message = Some(lang.tf(
+                "library.artist_loaded",
+                &[("name", &d.title), ("tracks", &t_s), ("albums", &a_s)],
+            ));
         }
     }
 
@@ -182,10 +182,11 @@ impl App {
     }
 
     pub fn visible_albums(&self) -> &[AlbumItem] {
-        if let Some(ref d) = self.detail_view {
-            if d.kind == DetailKind::Artist && self.detail_show_albums {
-                return &d.albums;
-            }
+        if let Some(ref d) = self.detail_view
+            && d.kind == DetailKind::Artist
+            && self.detail_show_albums
+        {
+            return &d.albums;
         }
         &self.search_albums
     }

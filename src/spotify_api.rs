@@ -831,10 +831,10 @@ pub async fn fetch_playlist_tracks_via_librespot(
 
     // Fast path: 1-2 parallel Web API batch requests (50 tracks each) instead of 100 individual calls
     let track_ids: Vec<String> = track_uris.iter().filter_map(|u| u.to_id().ok()).collect();
-    if let Ok(tracks) = api.fetch_tracks_by_ids(&track_ids).await {
-        if !tracks.is_empty() {
-            return Ok(tracks);
-        }
+    if let Ok(tracks) = api.fetch_tracks_by_ids(&track_ids).await
+        && !tracks.is_empty()
+    {
+        return Ok(tracks);
     }
 
     // Fallback: parallel librespot-metadata Track::get
