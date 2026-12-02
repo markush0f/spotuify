@@ -156,7 +156,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let mut player = player;
-    let cover_http = Client::new();
+    let cover_http = Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(15))
+        .build()
+        .unwrap_or_else(|_| Client::new());
     ratatui::run(|terminal| {
         let _mouse_guard = MouseCaptureGuard::enable()?;
         // Auto-detect best terminal graphics protocol (Kitty / Sixel / iTerm2 / Halfblocks)

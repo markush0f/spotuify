@@ -8,6 +8,7 @@
 //!   when Web API playlist-item access is restricted.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use librespot_core::session::Session;
 use librespot_core::spotify_uri::SpotifyUri;
@@ -227,8 +228,13 @@ fn pick_cover_url(images: &[ApiImage]) -> Option<String> {
 
 impl SpotifyApi {
     pub fn new(token_manager: TokenManager, lang: Language) -> Self {
+        let client = Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(15))
+            .build()
+            .unwrap_or_else(|_| Client::new());
         Self {
-            client: Client::new(),
+            client,
             token_manager,
             lang,
         }
