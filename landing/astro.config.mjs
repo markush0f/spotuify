@@ -3,7 +3,7 @@ import { defineConfig } from 'astro/config';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  site: 'https://markush0f.github.io',
+  site: 'https://spotuify.solira.dev/',
   base: process.env.GITHUB_PAGES ? '/spotuify' : '/',
   vite: {
     plugins: [tailwindcss()],

@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <a href="https://spotuify.solira.dev/">Official site · Demo and installation</a>
+</p>
+
+<p align="center">
   <video src="landing/public/demo-final.mp4" width="900" controls></video>
 </p>
 
